@@ -6,7 +6,8 @@
 
 ## Build
 - Only env: `waveshare-esp32s3-touch-amoled-2-16`. Flash: `pio run -e waveshare-esp32s3-touch-amoled-2-16 -t upload`; monitor: `pio device monitor` (115200).
-- No test suite; verify by flashing and watching the device. `tools/test_serial.py` and `tools/test_xfer.py` exercise the serial and transfer paths.
+- Host UI tests (no device): `test/native/run.sh` runs `main.cpp` against fake hw and dumps PNGs to `test/native/out/`. Run it before flashing UI/button changes; add a scenario in `test/native/test_ui.cpp` for new controls. Still verify on-device for panel, touch, BLE and timing.
+- No device-side test suite; verify by flashing and watching the device. `tools/test_serial.py` and `tools/test_xfer.py` exercise the serial and transfer paths.
 - Debug tracers `-DBRIDGE_DEBUG`, `-DBTN_DEBUG`, `-DIMU_DEBUG` are commented out in `platformio.ini`; enable one at a time (heartbeat output buries the button trace).
 
 ## Gotchas
