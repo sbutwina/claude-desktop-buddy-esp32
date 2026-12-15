@@ -1,0 +1,55 @@
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PIO_ENV: waveshare-esp32s3-touch-amoled-2-16
+
+jobs:
+  # Does the firmware compile for the real board?
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/cache@v4
+        with:
+          path: ~/.platformio
+          key: pio-${{ runner.os }}-${{ hashFiles('platformio.ini') }}
+      - run: pip install platformio
+      - run: pio run -e "$PIO_ENV"
+      - name: Firmware size
+        run: |
+          size=$(stat -c %s ".pio/build/$PIO_ENV/firmware.bin")
+          echo "firmware.bin: $size bytes (app slot is 6291456)" | tee -a "$GITHUB_STEP_SUMMARY"
+
+  # Does the UI still behave? Runs src/main.cpp on the host against fake hardware.
+  native-ui:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/cache@v4
+        with:
+          path: ~/.platformio
+          key: pio-${{ runner.os }}-${{ hashFiles('platformio.ini') }}
+      - run: pip install platformio
+      - run: pio pkg install -e "$PIO_ENV"
+      - run: test/native/run.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ui-screenshots
+          path: test/native/out/*.png
+          if-no-files-found: ignore
