@@ -1256,6 +1256,8 @@ void loop() {
         beep(1800, 30);
         menuSel = (menuSel + (up ? MENU_N - 1 : 1)) % MENU_N;
         BTNLOG("PWR  tap held=%lu -> menu cursor %s (%u)", (unsigned long)held, up ? "up" : "down", menuSel);
+      } else if (inPrompt) {
+        BTNLOG("PWR  tap held=%lu -> ignored (attention prompt open)", (unsigned long)held);
       } else if (screenOff || dimmed || busyDimmed) {
         wakeForUser();
         BTNLOG("PWR  tap held=%lu -> screen ON", (unsigned long)held);
