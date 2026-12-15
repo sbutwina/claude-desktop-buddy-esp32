@@ -269,6 +269,28 @@ is the whole reason this tracer exists.
 Use it for: a button doing the wrong thing, a screen that looks off when it
 shouldn't be, or correlating device behaviour against a Claude session.
 
+## Host UI tests (no device)
+
+`test/native/` runs the real `src/main.cpp` UI on your Mac against fake
+hardware: scripted PWR / +/KEY / BOOT presses on a fake clock, JSON heartbeats
+fed over the fake serial port, and a PNG screenshot of the 184×224 canvas.
+
+```bash
+pio pkg install -e waveshare-esp32s3-touch-amoled-2-16   # once: fetches Arduino_GFX etc.
+test/native/run.sh              # build + run every scenario
+test/native/run.sh approve      # one scenario
+```
+
+Screenshots land in `test/native/out/`. Scenarios live in
+`test/native/test_ui.cpp`. Covered: button tap/hold, menu and settings
+navigation, rotation 0° vs 180° cursor direction, approve/deny replies,
+PWR ignored during a prompt, wake-swallow, power-off hold.
+
+Not covered: panel scaling/rotation (`hw/display.cpp`), touch, BLE, GIF
+characters and the file-transfer path (stubbed), and anything timing-sensitive
+on real silicon. Key polarity (PWR active-HIGH) is not exercised either —
+the fake drives logical pressed/released.
+
 ## Notable differences from the M5StickC original
 
 - **Display layer** — Arduino_GFX + PSRAM Canvas (was M5.Lcd / TFT_eSprite)

@@ -4,3 +4,5 @@
 data/
 .superpowers/
 docs/superpowers/
+test/native/build/
+test/native/out/
