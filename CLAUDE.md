@@ -11,7 +11,8 @@
 - Debug tracers `-DBRIDGE_DEBUG`, `-DBTN_DEBUG`, `-DIMU_DEBUG` are commented out in `platformio.ini`; enable one at a time (heartbeat output buries the button trace).
 
 ## Gotchas
-- `main.cpp.m5stick.bak`, `ble_bridge_nimble.cpp` and `xfer.h` are excluded by `build_src_filter`; edits there have no effect.
+- `main.cpp.m5stick.bak` and `ble_bridge_nimble.cpp` are excluded by `build_src_filter`; edits there have no effect.
+- `xfer.h` is also listed in `build_src_filter`, but that line is cosmetic — it is a header `#include`d from `src/data.h`, so it compiles into `main.cpp`'s translation unit and edits there DO take effect.
 - Board code lives in `src/hw/` and `src/boards/board_*.h`; `pins.h` pulls in the board header.
 - Panel is mounted rotated 180°. Three buttons (PWR / +/KEY / BOOT-); PWR is active-HIGH via an inverter.
 - No OTA partition (`no_ota_8mb.csv`); LittleFS character cap is 1.8 MB; character GIFs are 96 px wide.

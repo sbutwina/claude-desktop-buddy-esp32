@@ -534,10 +534,43 @@ void drawMenu() {
 static HwTime  _clkTm;
 uint32_t       _clkLastRead = 0;   // zeroed by data.h on time-sync
 static bool    _onUsb       = false;
+
+// Low-battery warning (not persisted): 0 ok, 1 low (<=20%), 2 critical (<=10%),
+// by the typical Li-ion curve in hw/battery_curve.h. Battery only: USB or
+// charging clears it. Hysteresis: low clears at >=25%, critical -> low at >=15%.
+// Loaded voltage sags, so a worse level must hold for BAT_DEBOUNCE 1 Hz samples.
+uint8_t batWarn = 0;
+constexpr uint8_t BAT_DEBOUNCE = 3;
+static void batteryCheck(const HwBattery& hb) {
+  static uint8_t worse = 0;
+  if (hb.usbPresent || hb.charging) { batWarn = 0; worse = 0; return; }
+  if (batWarn == 2 && hb.pct >= 15) batWarn = 1;
+  if (batWarn == 1 && hb.pct >= 25) batWarn = 0;
+  uint8_t want = hb.pct <= 10 ? 2 : hb.pct <= 20 ? 1 : 0;
+  if (want <= batWarn) { worse = 0; return; }
+  if (++worse < BAT_DEBOUNCE) return;
+  worse = 0; batWarn = want;
+  beep(1500, 70);                    // one chirp per worsening
+  if (busyDimmed) wake();            // a deliberately off screen stays off
+  if (batWarn == 2) { statsMarkDirty(); statsSave(); }   // before the PMU cuts power
+}
+
+// Top-left, mirrors the session dots top-right. Shown only when low.
+static void drawBatteryGlyph() {
+  if (!batWarn) return;
+  uint16_t c = batWarn == 2 ? RED : YELLOW;
+  Arduino_Canvas* cv = hwCanvas();
+  cv->drawRect(SAFE_L, SAFE_T - 2, 14, 8, c);
+  cv->fillRect(SAFE_L + 14, SAFE_T, 2, 4, c);
+  cv->fillRect(SAFE_L + 2, SAFE_T, batWarn == 2 ? 2 : 5, 4, c);
+}
+
 static void clockRefreshRtc() {
   if (millis() - _clkLastRead < 1000) return;
   _clkLastRead = millis();
-  _onUsb = hwBattery().usbPresent;
+  HwBattery hb = hwBattery();
+  _onUsb = hb.usbPresent;
+  batteryCheck(hb);
   hwRtcRead(&_clkTm);
 }
 
@@ -1387,10 +1420,18 @@ void loop() {
   // scroll, and species change, so touch no longer needs to be position- or
   // rotation-aware — dropping it was the deliberate trade to make runtime
   // screen rotation (Settings.rotation) simple: no coordinate remap needed.
+  // A tap on a screen that is off or battery-dimmed only wakes it: the waking
+  // tap is swallowed (no heart), like the buttons. A face-down nap is not woken.
   const HwTouch& tp = hwTouch();
-  if (tp.justPressed) { _tpStartX = tp.x; _tpStartY = tp.y; _tpStartMs = millis(); }
+  static bool swallowTouch = false;
+  if (tp.justPressed) {
+    _tpStartX = tp.x; _tpStartY = tp.y; _tpStartMs = millis();
+    if (!napping && (screenOff || busyDimmed)) { swallowTouch = true; wakeForUser(); }
+  }
 
-  if (tp.justReleased
+  if (tp.justReleased && swallowTouch) {
+    swallowTouch = false;
+  } else if (tp.justReleased
       && !inPrompt && !menuOpen && !settingsOpen && !resetOpen
       && !napping && !screenOff && !busyDimmed) {
     int dx = (int)tp.x - _tpStartX;
@@ -1530,6 +1571,7 @@ void loop() {
   if (!screenOff) {
     if (dotsOnly) {
       sessionDots::draw();
+      drawBatteryGlyph();
     } else {
       if (blePasskey()) drawPasskey();
       else if (clocking) drawClock();
@@ -1545,6 +1587,7 @@ void loop() {
       // and reset panels. Only the 13-row settings panel reaches that high,
       // and a 2px dot over its top border beats losing session state.
       sessionDots::draw();
+      drawBatteryGlyph();
     }
     hwDisplayPush();
   }

@@ -1,5 +1,6 @@
 #include "hw/power.h"
 #include "hw/pins.h"
+#include "hw/battery_curve.h"
 #include <Wire.h>
 #include <XPowersLib.h>
 
@@ -39,9 +40,7 @@ HwBattery hwBattery() {
   // only set charge target. We report 0 mA — info screen shows ±/charging
   // state via hb.charging instead. mA stays in struct for ABI compat.
   b.mA         = 0;
-  int p        = (b.mV - 3200) / 10;
-  if (p < 0) p = 0; if (p > 100) p = 100;
-  b.pct        = p;
+  b.pct        = battMvToPct(b.mV);
   int vbus_mV  = s_pmu.getVbusVoltage();
   b.usbPresent = vbus_mV > 4000;
   b.charging   = s_pmu.isCharging();

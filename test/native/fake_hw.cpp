@@ -6,6 +6,7 @@
 #include <Preferences.h>
 #include <Arduino_GFX_Library.h>
 #include "hw/hw.h"
+#include "hw/battery_curve.h"
 #include "ble_bridge.h"
 #include "character.h"
 #include <stdio.h>
@@ -21,10 +22,15 @@ namespace sim {
 std::string bleOut;
 std::vector<uint16_t> beeps;
 uint8_t rotation = 0xFF;
+bool usbPresent = true;
+int g_mV = 4000;
+bool g_charging = false;
 bool panelOff = false, powerOffCalled = false, borderAlert = false;
 uint32_t frames = 0;
 }
 static bool g_rawKey[3];
+static bool g_rawTouch = false;
+static int g_rawX = 92, g_rawY = 112;
 static std::vector<uint16_t> g_frame;
 
 // ---- display ------------------------------------------------------------------
@@ -55,7 +61,14 @@ static void scan(HwBtn& b, bool pressed) {   // same edge logic as hw/input.cpp
   b.isPressed = pressed;
 }
 bool hwInputInit() { return true; }
-void hwInputUpdate() { scan(s_a, g_rawKey[0]); scan(s_b, g_rawKey[1]); scan(s_boot, g_rawKey[2]); }
+void hwInputUpdate() {
+  scan(s_a, g_rawKey[0]); scan(s_b, g_rawKey[1]); scan(s_boot, g_rawKey[2]);
+  // same edge semantics as hw/input.cpp scanTouch
+  s_tp.justPressed  = g_rawTouch && !s_tp.down;
+  s_tp.justReleased = !g_rawTouch && s_tp.down;
+  if (g_rawTouch) { s_tp.x = g_rawX; s_tp.y = g_rawY; }
+  s_tp.down = g_rawTouch;
+}
 HwBtn& hwBtnA() { return s_a; }
 HwBtn& hwBtnB() { return s_b; }
 HwBtn& hwBtnBoot() { return s_boot; }
@@ -64,7 +77,7 @@ bool hwTouchIrqPending() { return false; }
 
 // ---- power / imu / rtc / audio / border ------------------------------------------
 bool hwPowerInit() { return true; }
-HwBattery hwBattery() { return HwBattery{4000, 0, 80, true, false, 25}; }  // on USB: never auto-offs
+HwBattery hwBattery() { return HwBattery{sim::g_mV, 0, battMvToPct(sim::g_mV), sim::usbPresent, sim::g_charging, 25}; }  // default on USB: never auto-offs
 void hwPowerOff() { sim::powerOffCalled = true; }
 XPowersPMU* hwPmuRef() { return nullptr; }
 bool hwImuInit() { return true; }
@@ -105,9 +118,12 @@ const Palette& characterPalette() { return g_pal; }
 
 // ---- sim API -------------------------------------------------------------------------------
 namespace sim {
+void setBattery(int mV, bool usb, bool charging) { g_mV = mV; usbPresent = usb; g_charging = charging; }
 void boot() { setup(); }
 void step(uint32_t ms) { uint32_t end = g_ms + ms; while (g_ms < end) loop(); }
 void setKey(Key k, bool down) { g_rawKey[k] = down; }
+void setTouch(bool down, int x, int y) { g_rawTouch = down; g_rawX = x; g_rawY = y; }
+void tapScreen(uint32_t holdMs) { setTouch(true); step(holdMs); setTouch(false); step(80); }
 void tap(Key k, uint32_t holdMs) { setKey(k, true); step(holdMs); setKey(k, false); step(80); }
 void hold(Key k, uint32_t ms) { setKey(k, true); step(ms); setKey(k, false); step(80); }
 void serialIn(const char* line) { for (const char* p = line; *p; p++) Serial.in.push_back(*p); Serial.in.push_back('\n'); }
