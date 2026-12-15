@@ -356,6 +356,8 @@
         <div class="gest"><b>ON ITS SIDE</b>While charging on USB, becomes a desk clock.</div>
         <div class="gest"><b>LEAVE IT</b>Sleeps after 30s (5 min on the clock face); on
           battery it dims instead while a session is busy, so the last frame stays up.</div>
+        <div class="gest"><b>LOW BATTERY</b>On battery, a glyph top-left turns yellow at 20% and red
+          at 10% (one chirp each; clears when charging). Percent is a typical Li-ion estimate, untested on this cell.</div>
       </div>
 
       <h2>Session Dots</h2>
@@ -385,6 +387,7 @@
         <tr data-tones="1000,40"><td>busy started</td><td>1000&nbsp;Hz / 40&nbsp;ms</td></tr>
         <tr data-tones="400,95,480,35"><td>session finished</td><td>400→480&nbsp;Hz sweep</td></tr>
         <tr data-tones="2000,100"><td>celebrate</td><td>2000&nbsp;Hz / 100&nbsp;ms</td></tr>
+        <tr data-tones="1500,70"><td>low / critical battery</td><td>1500&nbsp;Hz / 70&nbsp;ms</td></tr>
       </table>
       <p class="note">Tap a row to hear it (plays through your speakers, not the device's).</p>
     </section>
@@ -426,7 +429,7 @@
         </tr>
         <tr>
           <td class="dim">touch</td>
-          <td colspan="2">short tap anywhere → heart reaction <span class="dim">(that's all it does — no swipes)</span></td>
+          <td colspan="2">short tap anywhere → heart reaction <span class="dim">(no swipes)</span> · on a screen that is off or battery-dimmed, a tap only wakes it (that tap is swallowed) · doesn't wake a face-down nap · never approves or denies</td>
         </tr>
       </table>
 

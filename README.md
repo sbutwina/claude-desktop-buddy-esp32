@@ -140,8 +140,10 @@ battery-dimmed (see [Debugging](#debugging) — that state logs as `dots=1`).
 
 ### Touch
 
-Touch does exactly one thing: a short stationary tap (not a swipe) → heart
-reaction. Buttons are the only path for approve/deny, menu navigation, page
+On an awake screen, touch does one thing: a short stationary tap (not a
+swipe) → heart reaction. A tap on a screen that is off or battery-dimmed only
+wakes it — that tap is swallowed, with no heart or beep — and a face-down nap
+is not woken by touch. Touch never approves or denies. Buttons are the only path for approve/deny, menu navigation, page
 cycling, and transcript scrolling — keeping touch position-independent means
 it needs no coordinate remap when the **rotation** setting changes (see
 [Settings menu](#settings-menu)).
@@ -156,10 +158,28 @@ it needs no coordinate remap when the **rotation** setting changes (see
   brightness the moment a session needs attention, finishes, or celebrates
 - **Approval prompt up** — never auto-offs
 
-Any key press or screen tap wakes the panel. On the 2.16 boards **PWR** also
+Any key press wakes the panel; a screen tap wakes it when the screen is off
+or battery-dimmed (the waking tap is swallowed, and touch does not wake a
+face-down nap). On the 2.16 boards **PWR** also
 toggles the screen deliberately, on or off, from any screen. A wake triggered
 by a button skips the usual 12-second wake-up transition, so the UI appears
 immediately rather than holding the sleeping-buddy state.
+
+### Low battery
+
+On battery only, a small battery glyph appears top-left (mirroring the session
+dots top-right): yellow at **low** (20% or less), red at **critical** (10% or
+less). It also shows on the dimmed and dots-only screens. Each time the level
+worsens the device plays one chirp (honours the sound setting) and wakes from
+battery-dim, but a screen you turned off stays off; at critical it also saves
+pet stats. Low clears at 25% and critical drops back to low at 15%, and a
+worse level must hold for 3 one-second samples before it triggers. Plugging in
+USB or charging clears it at once. Nothing is stored across reboots.
+
+Percent comes from the AXP2101 battery voltage through a **typical Li-ion
+curve** (`src/hw/battery_curve.h`), not a calibration of this device's cell:
+the percentage (also shown on Info → DEVICE) and the 20% / 10% thresholds are
+untested approximations, and voltage reads lower under load than at rest.
 
 ## Settings menu
 
@@ -197,6 +217,7 @@ clipping each other.
 | Busy started | 1000 Hz / 40 ms |
 | Session finished | 400 Hz / 95 ms → 480 Hz / 35 ms |
 | Celebrate (level up) | 2000 Hz / 100 ms |
+| Low / critical battery | 1500 Hz / 70 ms |
 
 "Session finished" fires whenever the running-session count *decreases*,
 even with other sessions still active — not only when the last one ends.
@@ -284,9 +305,13 @@ test/native/run.sh approve      # one scenario
 Screenshots land in `test/native/out/`. Scenarios live in
 `test/native/test_ui.cpp`. Covered: button tap/hold, menu and settings
 navigation, rotation 0° vs 180° cursor direction, approve/deny replies,
-PWR ignored during a prompt, wake-swallow, power-off hold.
+PWR ignored during a prompt, wake-swallow, power-off hold, touch wake from
+screen-off and battery-dim (swallowed tap), heart on an awake tap, the
+low-battery warning (thresholds, debounce, hysteresis, USB clear, wake rules,
+stats save, curve) with glyph screenshots on every screen.
 
-Not covered: panel scaling/rotation (`hw/display.cpp`), touch, BLE, GIF
+Not covered: panel scaling/rotation (`hw/display.cpp`), touch coordinates and
+the face-down nap (touch does not wake it), BLE, GIF
 characters and the file-transfer path (stubbed), and anything timing-sensitive
 on real silicon. Key polarity (PWR active-HIGH) is not exercised either —
 the fake drives logical pressed/released.
