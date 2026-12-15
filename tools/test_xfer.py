@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """
-Prove the Stick's serial file receiver works: stream an existing character
+Prove the buddy's serial file receiver works: stream an existing character
 back over serial, watch the acks, verify it reloads.
 """
 import sys, json, base64, time, glob, os, serial
 
 CHUNK = 256
-PORT = (glob.glob('/dev/cu.usbserial-*') + [None])[0]
-if not PORT: sys.exit("no stick found")
+# ESP32-S3 native USB shows up as usbmodem on macOS (usbserial = old M5Stick UART).
+PORT = (glob.glob('/dev/cu.usbmodem*') + glob.glob('/dev/cu.usbserial-*') + [None])[0]
+if not PORT: sys.exit("no buddy found (looked for /dev/cu.usbmodem* and /dev/cu.usbserial-*)")
 
 s = serial.Serial(PORT, 115200, timeout=2)
 s.dtr = True; s.rts = False
@@ -57,7 +58,7 @@ src = sys.argv[1] if len(sys.argv) > 1 else f"{os.path.dirname(__file__)}/../cha
 name = sys.argv[2] if len(sys.argv) > 2 else "test"
 
 print(f"installing '{name}' from {src}")
-print("waiting for Stick...", end='', flush=True)
+print("waiting for buddy...", end='', flush=True)
 for attempt in range(8):
     s.reset_input_buffer()
     send({"cmd":"char_begin", "name":name})
@@ -68,7 +69,7 @@ for attempt in range(8):
     print(".", end='', flush=True)
     time.sleep(1)
 else:
-    sys.exit("\nchar_begin: Stick never responded")
+    sys.exit("\nchar_begin: buddy never responded")
 
 t0 = time.time()
 files = sorted(glob.glob(f"{src}/*"))
