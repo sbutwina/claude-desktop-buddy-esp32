@@ -40,7 +40,12 @@
   input[type=text] { font:inherit; padding:4px 6px; border:2px solid var(--ink); border-radius:6px; background:#fff; }
   .cfgrow { display:flex; flex-direction:column; gap:3px; }
   .cfgrow label { color:var(--ink-dim); }
-  select { font:inherit; padding:4px 6px; border:2px solid var(--ink); border-radius:6px; background:#fff; }
+  select { font:inherit; color:var(--ink); background:var(--paper-2) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M0 0h10L5 6z' fill='%23221f1a'/%3E%3C/svg%3E") no-repeat right 10px center; border:2px solid var(--ink); border-radius:6px; padding:5px 30px 5px 12px; cursor:pointer; box-shadow:2px 2px 0 var(--ink); appearance:none; -webkit-appearance:none; }
+  select:focus-visible, button:focus-visible, input[type=file]:focus-visible, input[type=range]:focus-visible { outline:3px solid var(--m5); outline-offset:2px; }
+  input[type=file] { font:inherit; color:var(--ink); }
+  input[type=file]::file-selector-button { font:inherit; color:var(--ink); background:var(--paper-2); border:2px solid var(--ink); border-radius:6px; padding:5px 12px; margin-right:8px; cursor:pointer; box-shadow:2px 2px 0 var(--ink); }
+  input[type=range] { accent-color:var(--m5); cursor:pointer; }
+  #rwarn { display:none; color:var(--no); }
   svg { background:var(--screen); border-radius:4px; vertical-align:middle; }
 </style>
 </head>
@@ -60,37 +65,34 @@
   </section>
   <section><h2>Buddy</h2><dl class="kv" id="buddy"></dl></section>
   <section><h2>Transcript</h2><div id="lines" title="Recent Claude activity lines, oldest to newest."></div></section>
-  <section><h2>Stats</h2><dl class="kv" id="stats"></dl><div style="margin-top:6px"><span class="dim" title="Seconds you took to answer each of the last 8 approval prompts; the line rises with slower answers.">Approval speed </span><span id="spark" title="Seconds you took to answer each of the last 8 approval prompts; the line rises with slower answers."></span>
-    <p class="dim">Seconds you took to answer each of the last 8 approval prompts.</p></div></section>
+  <section><h2>Stats</h2><dl class="kv" id="stats"></dl><div style="margin-top:6px"><span class="dim" title="Seconds you took to answer each of the last 8 approval prompts; the line rises with slower answers.">Approval speed </span><span id="spark" title="Seconds you took to answer each of the last 8 approval prompts; the line rises with slower answers."></span></div></section>
   <section><h2>Device</h2><dl class="kv" id="dev"></dl></section>
   <section><h2>Sounds</h2>
     <div class="grid" id="cues" title="Preview the device sounds in this browser only."></div>
-    <label class="row" style="margin-top:8px" title="Play each beep the device makes in this browser too."><input type="checkbox" id="echo"> Live echo (play the device's chirps here)</label>
-    <label class="row" style="margin-top:4px" title="Silence the device speaker while checked (needs Live echo); lapses 5 s after you stop or disconnect."><input type="checkbox" id="mute" disabled> Mute device — play here only</label>
+    <label class="row" style="margin-top:8px" title="Play each beep the device makes in this browser too."><input type="checkbox" id="echo"> Live echo</label>
+    <label class="row" style="margin-top:4px" title="Silence the device speaker and play its beeps here only. Needs Live echo; the device un-mutes itself 5 s after you stop or disconnect."><input type="checkbox" id="mute" disabled> Mute device</label>
+    <label class="row" style="margin-top:4px" title="Browser volume for Live echo and the sound board. Browser only; nothing is sent to the device."><input type="range" id="vol" min="0" max="100" step="5" value="100"> Browser volume <b id="volv">100</b>%</label>
     <p class="dim" title="Whether the device speaker is currently muted by this page.">Device speaker: <b id="mstat">—</b></p></section>
   <section><h2>Settings</h2><div class="grid" id="cfg"></div>
-    <p class="dim" style="margin-top:6px">Attention flash is the red flashing screen border shown when Claude needs your attention.</p>
     <details class="danger"><summary title="Destructive actions; they run immediately with no on-device confirm.">Danger zone</summary>
-      <p class="dim" style="margin:8px 0">Immediate, no on-device confirm. Type the action to enable.</p>
+      <p class="dim" style="margin:8px 0">Type the action to enable.</p>
       <div class="row"><input type="text" id="rc" placeholder="delete character"><button class="no" id="rcb" disabled title="Deletes the installed character GIF pack, then restarts the device.">Delete character</button></div>
       <div class="row" style="margin-top:8px"><input type="text" id="rf" placeholder="factory reset"><button class="no" id="rfb" disabled title="Erases all stats and settings, then restarts the device.">Factory reset</button></div>
     </details></section>
-  <section><h2>Backup &amp; restore</h2>
-    <p class="dim">A backup holds your stats, settings, names and pet choice (not the character GIF or Bluetooth pairing). It survives reflashing.</p>
-    <div class="row" style="margin-top:8px"><button id="bk" title="Download stats, settings, names and pet choice as a JSON file.">Download backup</button>
+  <section><h2 title="A backup holds your stats, settings, names and pet choice (not the character GIF or Bluetooth pairing). It survives reflashing.">Backup &amp; restore</h2>
+    <div class="row"><button id="bk" title="Download stats, settings, names and pet choice as a JSON file.">Download backup</button>
       <input type="file" id="rf-file" title="Choose a backup JSON file to restore from." accept=".json,application/json"></div>
     <p id="rsum" class="dim" style="margin-top:8px"></p>
-    <div class="row"><button class="no" id="rok" disabled title="Overwrite the device stats and settings with the chosen backup.">Restore this backup</button></div>
-    <p class="dim">Restoring overwrites the device's current stats.</p>
+    <div class="row"><button class="no" id="rok" disabled title="Overwrite the device stats and settings with the chosen backup.">Restore this backup</button><span id="rwarn">Restoring overwrites the device's current stats.</span></div>
     <p id="bkres"></p></section>
-  <section><h2>Remote buttons</h2>
+  <section><h2 title="PWR hold is not offered here: it would power the device off.">Remote buttons</h2>
     <div class="row">
       <button data-btn="pwr" title="Screen on/off; in menus, moves the cursor up.">PWR tap</button>
       <button data-btn="key" title="Show/hide the stats page; in menus, cursor down; at a prompt, approve.">KEY tap</button><button data-btn="key" data-hold="1" title="Hold 0.6 s: open the menu; inside a menu, go back one level.">KEY hold</button>
       <button data-btn="boot" title="Next info page; in menus, select; at a prompt, deny.">BOOT tap</button><button data-btn="boot" data-hold="1" title="Hold 0.6 s: mute or unmute the device.">BOOT hold</button>
     </div>
     <p style="margin-top:8px">Screen: <b id="ui">—</b></p>
-    <p class="dim">PWR hold is not offered: it would power the device off.</p></section>
+</section>
 </div>
 <script>
 // <pure>
@@ -228,7 +230,7 @@ function validBackup(o) { return !!o && typeof o === 'object' && !Array.isArray(
   }
 
   // ---- sound (synth lifted from docs/manual.html) ----
-  var ctx;
+  var ctx, vol = Math.min(100, Math.max(0, parseInt(localStorage.panelVol, 10) || (localStorage.panelVol === '0' ? 0 : 100)));
   function ensureCtx() {
     if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)();
     if (ctx.state === 'suspended') ctx.resume();
@@ -240,8 +242,9 @@ function validBackup(o) { return !!o && typeof o === 'object' && !Array.isArray(
     osc.type = 'sine'; osc.frequency.value = freq;
     osc.connect(gain); gain.connect(ac.destination);
     gain.gain.setValueAtTime(0, startAt);
-    gain.gain.linearRampToValueAtTime(0.25, startAt + fade);
-    gain.gain.setValueAtTime(0.25, startAt + Math.max(fade, dur - fade));
+    var pk = 0.25 * vol / 100;
+    gain.gain.linearRampToValueAtTime(pk, startAt + fade);
+    gain.gain.setValueAtTime(pk, startAt + Math.max(fade, dur - fade));
     gain.gain.linearRampToValueAtTime(0, startAt + dur);
     osc.start(startAt); osc.stop(startAt + dur + 0.01);
   }
@@ -307,9 +310,8 @@ function validBackup(o) { return !!o && typeof o === 'object' && !Array.isArray(
       ['last message', s.age + 's ago', 'Time since the device last received data from the desktop app.'],
       ['pet / owner', (v.pet || '—') + ' / ' + (v.own || '—'), 'The pet name and owner name stored on the device.']]);
     var dd = document.createElement('dd'); dd.className = 'dots';
-    var dt = document.createElement('dt'); dt.textContent = 'Sessions'; dt.title = 'One dot per Claude session.';
+    var dt = document.createElement('dt'); dt.textContent = 'Sessions'; dt.title = 'One dot per Claude session: green running, amber waiting for your approval, grey just finished (fades after about 20 s).';
     d.st.dots.forEach(function (x) { var sp = document.createElement('span'); sp.className = x; sp.title = {run:'Running: Claude is working in this session.',wait:'Waiting: this session needs your approval.',exp:'Just finished: fades after about 20 s.'}[x] || x; dd.appendChild(sp); });
-    var lg = document.createElement('div'); lg.className = 'dim'; lg.textContent = 'one dot per Claude session: green running, amber waiting for your approval, grey just finished (fades after ~20 s)'; dd.appendChild(lg);
     b.appendChild(dt); b.appendChild(dd);
 
     var pr = $('prompt');
@@ -361,23 +363,25 @@ function validBackup(o) { return !!o && typeof o === 'object' && !Array.isArray(
       }
       r.ctl = c; w.appendChild(c); $('cfg').appendChild(w);
     });
+    $('vol').value = vol; set($('volv'), vol);
+    $('vol').oninput = function () { vol = +this.value; set($('volv'), vol); localStorage.panelVol = vol; };
     $('echo').onchange = function () { if ($('echo').checked) ensureCtx(); $('mute').disabled = !$('echo').checked; };
     $('bk').onclick = function () { if (!conn) { set($('bkres'), 'Not connected.'); return; } set($('bkres'), ''); send({ cmd: 'panel_backup' }); };
     $('rf-file').onchange = function () {
-      var f = this.files[0]; pendingRestore = null; $('rok').disabled = true; set($('rsum'), ''); set($('bkres'), '');
+      var f = this.files[0]; pendingRestore = null; $('rok').disabled = true; $('rwarn').style.display = ''; set($('rsum'), ''); set($('bkres'), '');
       if (!f) return;
       f.text().then(function (t) {
         var o; try { o = JSON.parse(t); } catch (e) { o = null; }
         if (!validBackup(o)) { set($('rsum'), 'Not a valid backup file (expected a JSON object with "v": 1). Nothing sent.'); return; }
         var s = o.stats || {};
-        pendingRestore = o; $('rok').disabled = false;
-        set($('rsum'), 'Backup of ' + (o.pet || '—') + ' / ' + (o.own || '—') + ': level ' + s.lvl + ', tokens ' + tok(s.tok | 0) + ', approvals ' + s.appr + '. Press Restore to overwrite the device.');
+        pendingRestore = o; $('rok').disabled = false; $('rwarn').style.display = 'inline';
+        set($('rsum'), 'Backup of ' + (o.pet || '—') + ' / ' + (o.own || '—') + ': level ' + s.lvl + ', tokens ' + tok(s.tok | 0) + ', approvals ' + s.appr + '.');
       });
     };
     $('rok').onclick = function () {
       if (!pendingRestore) return;
       if (!conn) { set($('bkres'), 'Not connected.'); return; }
-      send({ cmd: 'panel_restore', data: pendingRestore }); pendingRestore = null; $('rok').disabled = true; set($('bkres'), 'Restore sent…');
+      send({ cmd: 'panel_restore', data: pendingRestore }); pendingRestore = null; $('rok').disabled = true; $('rwarn').style.display = ''; set($('bkres'), 'Restore sent…');
     };
     $('connect').onclick = connect;
     function decide(x) { return function () { if (!st || !st.p) return; send({ cmd: 'panel_decide', id: st.p.id, decision: x }); $('p-ok').disabled = $('p-no').disabled = true; act(); }; }
