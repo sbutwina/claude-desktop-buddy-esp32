@@ -108,9 +108,10 @@
   function pips(n, total, on, off) { var s = ''; for (var i = 0; i < total; i++) s += i < n ? on : off; return s; }
 
   // ---- serial ----
+  var enc = new TextEncoder();
   function send(cmd) {
     if (!writer) return;
-    writer.write(JSON.stringify(cmd) + '\n').catch(function () {});
+    writer.write(enc.encode(JSON.stringify(cmd) + '\n')).catch(function (e) { console.error(e); drop('write failed'); });
   }
   function act() { actionUntil = Date.now() + 5000; poll(); }
   function sendState() {
