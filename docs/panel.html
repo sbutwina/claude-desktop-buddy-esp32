@@ -38,6 +38,9 @@
   details.danger { border:2px solid var(--no); border-radius:6px; padding:8px; margin-top:12px; }
   details.danger summary { color:var(--no); cursor:pointer; }
   input[type=text] { font:inherit; padding:4px 6px; border:2px solid var(--ink); border-radius:6px; background:#fff; }
+  .cfgrow { display:flex; flex-direction:column; gap:3px; }
+  .cfgrow label { color:var(--ink-dim); }
+  select { font:inherit; padding:4px 6px; border:2px solid var(--ink); border-radius:6px; background:#fff; }
   svg { background:var(--screen); border-radius:4px; vertical-align:middle; }
 </style>
 </head>
@@ -57,17 +60,29 @@
   </section>
   <section><h2>Buddy</h2><dl class="kv" id="buddy"></dl></section>
   <section><h2>Transcript</h2><div id="lines"></div></section>
-  <section><h2>Stats</h2><dl class="kv" id="stats"></dl><div style="margin-top:6px"><span class="dim">velocity </span><span id="spark"></span></div></section>
+  <section><h2>Stats</h2><dl class="kv" id="stats"></dl><div style="margin-top:6px"><span class="dim">Approval speed </span><span id="spark"></span>
+    <p class="dim">Seconds you took to answer each of the last 8 approval prompts.</p></div></section>
   <section><h2>Device</h2><dl class="kv" id="dev"></dl></section>
   <section><h2>Sounds</h2>
     <div class="grid" id="cues"></div>
-    <label class="row" style="margin-top:8px"><input type="checkbox" id="echo"> Live echo (play the device's chirps here)</label></section>
+    <label class="row" style="margin-top:8px"><input type="checkbox" id="echo"> Live echo (play the device's chirps here)</label>
+    <label class="row" style="margin-top:4px"><input type="checkbox" id="mute" disabled> Mute device — play here only</label>
+    <p class="dim">Device speaker: <b id="mstat">—</b></p></section>
   <section><h2>Settings</h2><div class="grid" id="cfg"></div>
+    <p class="dim" style="margin-top:6px">Attention flash is the red flashing screen border shown when Claude needs your attention.</p>
     <details class="danger"><summary>Danger zone</summary>
       <p class="dim" style="margin:8px 0">Immediate, no on-device confirm. Type the action to enable.</p>
       <div class="row"><input type="text" id="rc" placeholder="delete character"><button class="no" id="rcb" disabled>Delete character</button></div>
       <div class="row" style="margin-top:8px"><input type="text" id="rf" placeholder="factory reset"><button class="no" id="rfb" disabled>Factory reset</button></div>
     </details></section>
+  <section><h2>Backup &amp; restore</h2>
+    <p class="dim">A backup holds your stats, settings, names and pet choice (not the character GIF or Bluetooth pairing). It survives reflashing.</p>
+    <div class="row" style="margin-top:8px"><button id="bk">Download backup</button>
+      <input type="file" id="rf-file" accept=".json,application/json"></div>
+    <p id="rsum" class="dim" style="margin-top:8px"></p>
+    <div class="row"><button class="no" id="rok" disabled>Restore this backup</button></div>
+    <p class="dim">Restoring overwrites the device's current stats.</p>
+    <p id="bkres"></p></section>
   <section><h2>Remote buttons</h2>
     <div class="row">
       <button data-btn="pwr">PWR tap</button>
@@ -78,9 +93,17 @@
     <p class="dim">PWR hold is not offered: it would power the device off.</p></section>
 </div>
 <script>
+// <pure>
+function backupName(d) {
+  function z(n) { return (n < 10 ? '0' : '') + n; }
+  return 'buddy-backup-' + d.getFullYear() + '-' + z(d.getMonth() + 1) + '-' + z(d.getDate()) + '-' + z(d.getHours()) + z(d.getMinutes()) + '.json';
+}
+function validBackup(o) { return !!o && typeof o === 'object' && !Array.isArray(o) && o.v === 1; }
+// </pure>
 (function () {
   var $ = function (id) { return document.getElementById(id); };
   var port, reader, writer, buf = '', conn = false;
+  var pets = null, petsKey = '', pendingRestore = null;
   var lastG = -1, lastB = -1, baseline = false, inflight = 0, st = null, promptAt = 0, actionUntil = 0, pollT = 0, tickT = 0;
 
   // ---- line router: returns the data object of a panel_state reply, else null ----
@@ -105,6 +128,14 @@
     if (v >= 1000) return Math.floor(v / 1000) + '.' + Math.floor((v % 1000) / 100) + 'K';
     return String(v);
   }
+  function backupDone(o) {
+    if (!o.ok || !o.data) { set($('bkres'), 'Backup failed.'); return; }
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(o.data, null, 2)], { type: 'application/json' }));
+    a.download = backupName(new Date()); document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+    set($('bkres'), 'Saved ' + a.download);
+  }
   function kib(b) { return Math.floor(b / 1024) + 'K'; }   // matches INFO page 3
   function pips(n, total, on, off) { var s = ''; for (var i = 0; i < total; i++) s += i < n ? on : off; return s; }
 
@@ -122,6 +153,7 @@
     var c = { cmd: 'panel_state' };
     if (lastG >= 0) c.g = lastG;
     if (lastB >= 0) c.b = lastB;
+    if ($('echo').checked && $('mute').checked) c.mute = true;
     send(c);
   }
   function poll() {
@@ -132,12 +164,15 @@
     pollT = setTimeout(poll, fast ? 250 : 1000);
   }
   function onReply(o) {
+    if (o.ack === 'panel_backup') { backupDone(o); return; }
+    if (o.ack === 'panel_restore') { set($('bkres'), o.ok ? 'Restore OK: the device now has the backed-up stats and settings.' : 'Restore FAILED: the device rejected the backup; nothing was changed.'); act(); return; }
     if (o.ack !== 'panel_state') return;   // other acks: ok/fail is visible in next state
     inflight = 0;
     if (!o.ok || !o.data) return;
     var d = o.data;
     if (d.lines) { renderLines(d.lines); }
     else if (st) d.lines = st.lines;
+    if (d.pets) pets = d.pets;
     st = d; lastG = d.g;
     promptAt = Date.now();
     if (d.b) {
@@ -172,7 +207,7 @@
     catch (e) { msg('Could not open the port. Another program (pio device monitor, flash_character.py, a desktop bridge) may be holding it.'); return; }
     port = p; msg(''); localStorage.removeItem('panelManualDisconnect');
     reader = p.readable.getReader(); writer = p.writable.getWriter();
-    conn = true; buf = ''; lastG = lastB = -1; baseline = false; inflight = 0; st = null;
+    conn = true; buf = ''; pets = null; petsKey = ''; lastG = lastB = -1; baseline = false; inflight = 0; st = null;
     $('status').textContent = 'connected'; $('connect').textContent = 'Disconnect';
     readLoop(); poll(); tickT = setInterval(tick, 500);
   }
@@ -220,14 +255,32 @@
               ['busy started', '1000,40'], ['session finished', '400,95,480,35'], ['celebrate', '2000,100'], ['low / critical battery', '1500,70']];
 
   // ---- rendering ----
-  var CFG = ['brightness', 'volume', 'sound', 'bluetooth', 'led', 'transcript', 'clock_rot', 'ascii_pet', 'uptime', 'rotation']; // = settingsItems[] order, idx 0..9
-  var CLK = ['auto', 'portrait', 'landscape'];
-  function cfgText(k, v) {
-    if (typeof v === 'boolean') return v ? 'on' : 'off';
-    if (k === 'brightness') return v + '/4';
-    if (k === 'clock_rot') return CLK[v] || v;
-    if (k === 'rotation') return v + '°';
-    return v;
+  // idx 0..9 = settingsItems[] order. t: 't' toggle, 's' select (opts: [val,label])
+  function range(a, f) { return a.map(function (v) { return [v, f(v)]; }); }
+  var ROWS = [
+    { k: 'brightness', n: 'Brightness', o: range([0, 1, 2, 3, 4], function (v) { return v + '/4'; }) },
+    { k: 'volume', n: 'Volume', o: range([0, 20, 40, 60, 80, 100], function (v) { return v + '%'; }) },
+    { k: 'sound', n: 'Sound', t: 1 }, { k: 'bluetooth', n: 'Bluetooth', t: 1 }, { k: 'led', n: 'Attention flash', t: 1 },
+    { k: 'transcript', n: 'Transcript', t: 1 },
+    { k: 'clock_rot', n: 'Clock rotation', o: [[0, 'auto'], [1, 'portrait'], [2, 'landscape']] },
+    { k: 'pet', n: 'Pet', pet: 1 }, { k: 'uptime', n: 'Show uptime', t: 1 },
+    { k: 'rotation', n: 'Screen rotation', o: [[0, '0°'], [180, '180°'], [270, '270°']] }
+  ];
+  function fillSel(sel, o) {
+    sel.textContent = '';
+    o.forEach(function (x) { var op = document.createElement('option'); op.value = x[0]; op.textContent = x[1]; sel.appendChild(op); });
+  }
+  function renderCfg(d) {
+    var key = JSON.stringify(pets) + d.dev.gif;
+    ROWS.forEach(function (r, i) {
+      var c = r.ctl, v = d.cfg[r.k];
+      if (r.t) { set(c, v ? 'on' : 'off'); return; }
+      if (r.pet && key !== petsKey) {
+        fillSel(c, (pets || []).map(function (n, j) { return [j, (j + 1) + ' ' + n]; }).concat(d.dev.gif ? [[-1, 'GIF']] : []));
+      }
+      if (document.activeElement !== c) c.value = String(v);
+    });
+    petsKey = key;
   }
   function hms(s) { return Math.floor(s / 3600) + 'h' + ('0' + Math.floor(s / 60) % 60).slice(-2) + 'm'; }
   function renderLines(lines) {
@@ -248,13 +301,13 @@
     var d = st, s = d.s, p = d.pet, v = d.dev;
     var link = v.ble === 'enc' ? 'BLE encrypted' : v.ble === 'open' ? 'BLE open' : (s.conn && s.via === 'usb') ? 'USB' : 'none';
     var b = $('buddy'); kv(b, [['state', d.st.a + (d.st.b !== d.st.a ? ' (base ' + d.st.b + ')' : '')],
-      ['sessions', s.tot + ' total, ' + s.run + ' running, ' + s.wait + ' waiting'],
+      ['session counts', s.tot + ' total, ' + s.run + ' running, ' + s.wait + ' waiting'],
       ['species', v.spec], ['GIF pack', v.gif ? 'yes' : 'no'], ['link', link], ['last message', s.age + 's ago'],
       ['pet / owner', (v.pet || '—') + ' / ' + (v.own || '—')]]);
     var dd = document.createElement('dd'); dd.className = 'dots';
-    var dt = document.createElement('dt'); dt.textContent = 'dots';
-    d.st.dots.forEach(function (x) { var sp = document.createElement('span'); sp.className = x; sp.title = {run:'running',wait:'waiting',exp:'expiring'}[x] || x; dd.appendChild(sp); });
-    d.st.dots.forEach(function (x) { dd.appendChild(document.createTextNode(' ' + ({run:'running',wait:'waiting',exp:'expiring'}[x] || x))); });
+    var dt = document.createElement('dt'); dt.textContent = 'Sessions';
+    d.st.dots.forEach(function (x) { var sp = document.createElement('span'); sp.className = x; sp.title = {run:'running',wait:'waiting for approval',exp:'just finished'}[x] || x; dd.appendChild(sp); });
+    var lg = document.createElement('div'); lg.className = 'dim'; lg.textContent = 'one dot per Claude session: green running, amber waiting for your approval, grey just finished (fades after ~20 s)'; dd.appendChild(lg);
     b.appendChild(dt); b.appendChild(dd);
 
     var pr = $('prompt');
@@ -273,7 +326,8 @@
       ['heap', kib(v.heap) + ' (min ' + kib(v.hmin) + '), PSRAM ' + kib(v.psram)], ['uptime', hms(v.up)],
       ['brightness', v.br + '/4'], ['temperature', v.tC + '°C'], ['BT', v.bt + ' ' + v.mac + ' (' + v.ble + ')']]);
 
-    CFG.forEach(function (k, i) { var bt = $('cfg').children[i]; if (bt) bt.firstChild.textContent = k + ': ' + cfgText(k, d.cfg[k]); });
+    renderCfg(d);
+    set($('mstat'), d.b ? (d.b.mute ? 'muted' : 'on') : '—');
     set($('ui'), uiText(d.ui));
     tick();
   }
@@ -289,12 +343,35 @@
       bt.onclick = function () { ensureCtx(); play(c[1].split(',').map(Number)); };
       $('cues').appendChild(bt);
     });
-    CFG.forEach(function (k, i) {
-      var bt = document.createElement('button'); bt.appendChild(document.createTextNode(k));
-      bt.onclick = function () { send({ cmd: 'panel_set', idx: i }); act(); };
-      $('cfg').appendChild(bt);
+    ROWS.forEach(function (r, i) {
+      var w = document.createElement('div'); w.className = 'cfgrow';
+      var lb = document.createElement('label'); lb.textContent = r.n; w.appendChild(lb);
+      var c;
+      if (r.t) { c = document.createElement('button'); c.textContent = '—'; c.onclick = function () { send({ cmd: 'panel_set', idx: i }); act(); }; }
+      else {
+        c = document.createElement('select'); if (r.o) fillSel(c, r.o);
+        c.onchange = function () { send({ cmd: 'panel_set', idx: i, val: Number(c.value) }); act(); };
+      }
+      r.ctl = c; w.appendChild(c); $('cfg').appendChild(w);
     });
-    $('echo').onchange = function () { if ($('echo').checked) ensureCtx(); };
+    $('echo').onchange = function () { if ($('echo').checked) ensureCtx(); $('mute').disabled = !$('echo').checked; };
+    $('bk').onclick = function () { if (!conn) { set($('bkres'), 'Not connected.'); return; } set($('bkres'), ''); send({ cmd: 'panel_backup' }); };
+    $('rf-file').onchange = function () {
+      var f = this.files[0]; pendingRestore = null; $('rok').disabled = true; set($('rsum'), ''); set($('bkres'), '');
+      if (!f) return;
+      f.text().then(function (t) {
+        var o; try { o = JSON.parse(t); } catch (e) { o = null; }
+        if (!validBackup(o)) { set($('rsum'), 'Not a valid backup file (expected a JSON object with "v": 1). Nothing sent.'); return; }
+        var s = o.stats || {};
+        pendingRestore = o; $('rok').disabled = false;
+        set($('rsum'), 'Backup of ' + (o.pet || '—') + ' / ' + (o.own || '—') + ': level ' + s.lvl + ', tokens ' + tok(s.tok | 0) + ', approvals ' + s.appr + '. Press Restore to overwrite the device.');
+      });
+    };
+    $('rok').onclick = function () {
+      if (!pendingRestore) return;
+      if (!conn) { set($('bkres'), 'Not connected.'); return; }
+      send({ cmd: 'panel_restore', data: pendingRestore }); pendingRestore = null; $('rok').disabled = true; set($('bkres'), 'Restore sent…');
+    };
     $('connect').onclick = connect;
     function decide(x) { return function () { if (!st || !st.p) return; send({ cmd: 'panel_decide', id: st.p.id, decision: x }); $('p-ok').disabled = $('p-no').disabled = true; act(); }; }
     $('p-ok').onclick = decide('once'); $('p-no').onclick = decide('deny');

@@ -230,6 +230,9 @@ settings and sends virtual button presses over Web Serial (`panel_*` commands, s
 to a previously granted port on load. The serial port is exclusive: close `pio device monitor`, the flash tools and
 any USB-connected desktop bridge first.
 
+Live echo can mute the device so chirps play in the browser only. **Backup & restore** downloads a JSON of your
+stats, settings, names and pet choice, and restores it later (it survives reflashing).
+
 ## Debugging
 
 Optional Serial tracers live in the `[env]` `build_flags` block of
