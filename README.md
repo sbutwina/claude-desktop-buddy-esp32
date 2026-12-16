@@ -233,6 +233,8 @@ any USB-connected desktop bridge first.
 Live echo can mute the device so chirps play in the browser only. **Backup & restore** downloads a JSON of your
 stats, settings, names and pet choice, and restores it later (it survives reflashing).
 
+The page's **Manual** tab (`docs/panel.html#manual`) is the field manual: controls, menus, moods and a chirp table that shows your device's current sounds when connected. The old `docs/manual.html` just redirects there.
+
 ## Debugging
 
 Optional Serial tracers live in the `[env]` `build_flags` block of

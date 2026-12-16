@@ -2,8 +2,11 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Desktop Buddy — USB Panel</title>
+<title>Desktop Buddy — Panel &amp; Manual</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Silkscreen:wght@400;700&family=DM+Mono:ital,wght@0,400;0,500;1,400&display=swap" rel="stylesheet">
 <style>
   :root { --paper:#f3eddf; --paper-2:#ebe3d0; --ink:#221f1a; --ink-dim:#6b6458; --m5:#ff6b35;
           --screen:#0e0e0e; --ok:#2e9e5b; --no:#d13b3b; --hi:#ffe9a8; }
@@ -11,10 +14,10 @@
   html,body { background:#c9c0ac; }
   body { font-family:"DM Mono",ui-monospace,Menlo,Consolas,monospace; color:var(--ink); padding:20px 12px; font-size:13px; }
   .sheet { max-width:860px; margin:0 auto; background:var(--paper); border:2px solid var(--ink); border-radius:14px; box-shadow:0 18px 50px -20px #0006; overflow:clip; }
-  header { display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; padding:18px 24px; border-bottom:2px dashed var(--ink-dim); }
-  h1 { font-family:"Silkscreen",ui-monospace,monospace; font-size:28px; letter-spacing:1px; text-shadow:3px 3px 0 var(--m5); }
-  h2 { font-family:"Silkscreen",ui-monospace,monospace; font-size:14px; letter-spacing:1px; margin-bottom:8px; border-bottom:2px solid var(--ink); padding-bottom:3px; }
-  section { padding:14px 24px; border-bottom:1px dashed var(--ink-dim); }
+  #panelview header { display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; padding:18px 24px; border-bottom:2px dashed var(--ink-dim); }
+  #panelview h1 { font-family:"Silkscreen",ui-monospace,monospace; font-size:28px; letter-spacing:1px; text-shadow:3px 3px 0 var(--m5); }
+  #panelview h2 { font-family:"Silkscreen",ui-monospace,monospace; font-size:14px; letter-spacing:1px; margin-bottom:8px; border-bottom:2px solid var(--ink); padding-bottom:3px; }
+  #panelview section { padding:14px 24px; border-bottom:1px dashed var(--ink-dim); }
   #msg { padding:10px 24px; background:var(--hi); border-bottom:2px solid var(--ink); display:none; }
   #msg.on { display:block; }
   button { font:inherit; color:var(--ink); background:var(--paper-2); border:2px solid var(--ink); border-radius:6px; padding:5px 12px; cursor:pointer; box-shadow:2px 2px 0 var(--ink); }
@@ -56,17 +59,212 @@
   #age.stale { color:var(--no); font-weight:bold; }
   .sr { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
   #rwarn { display:none; color:var(--no); }
+
+  [hidden] { display:none !important; }
+  .tabs { display:flex; gap:6px; max-width:860px; margin:0 auto 10px; }
+  body.mview .tabs { max-width:1080px; }
+  .tabs button { font-family:"Silkscreen",ui-monospace,monospace; letter-spacing:1px; }
+  .tabs button[aria-selected=true] { background:var(--m5); }
+  .tabs button.attn { background:var(--no); color:#fff; }
   svg { background:var(--screen); border-radius:4px; vertical-align:middle; }
+/* ---- Manual tab: every rule scoped under #manualview ---- */
+#manualview .msheet {width: min(1080px, 100%);
+    background: var(--paper);
+    border: 2px solid var(--ink);
+    border-radius: 14px;
+    box-shadow: 0 1px 0 #fff8 inset, 0 18px 50px -20px #0006, 0 4px 12px -6px #0005;
+    position: relative;
+    overflow: hidden;
+    animation: rise .6s cubic-bezier(.2,.7,.2,1) both;}
+@keyframes rise{ from { opacity:0; transform: translateY(12px) } }
+#manualview .msheet::before {content:""; position:absolute; inset:0; pointer-events:none; opacity:.5;
+    background-image:
+      radial-gradient(#0000 60%, #00000008 100%),
+      url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix type='saturate' values='0'/></filter><rect width='100%25' height='100%25' filter='url(%23n)' opacity='.06'/></svg>");}
+#manualview .msheet::after {content:""; position:absolute; right:-40px; top:-40px; width:280px; height:280px;
+    background: radial-gradient(circle at 30% 30%, var(--m5) 18%, #0000 19%) 0 0/11px 11px;
+    opacity:.12; transform: rotate(12deg); pointer-events:none;}
+#manualview header {display:flex; align-items:flex-end; justify-content:space-between; gap:24px;
+    padding: 26px 32px 18px;
+    border-bottom: 2px dashed var(--ink-dim);
+    position: relative;}
+#manualview .mast h1 {font-family: "Silkscreen", monospace;
+    font-size: clamp(30px, 4.4vw, 52px);
+    line-height: .92; letter-spacing: 1px;
+    text-shadow: 3px 3px 0 var(--m5);}
+#manualview .mast .sub {font-size: 12px; letter-spacing: 3px; text-transform: uppercase;
+    color: var(--ink-dim); margin-top: 6px;}
+#manualview .stamp {font-family: "Silkscreen", monospace; font-size: 11px; text-align:right;
+    border: 2px solid var(--ink); padding: 8px 12px 6px; border-radius: 6px;
+    background: var(--hi); transform: rotate(2deg);
+    box-shadow: 2px 2px 0 var(--ink);}
+#manualview .stamp b {color: var(--m5); font-size: 14px;}
+#manualview main {display: grid;
+    grid-template-columns: 420px 1fr;
+    gap: 0;}
+#manualview .col {padding: 26px 32px 8px; position: relative;}
+#manualview .col + .col {border-left: 2px dashed var(--ink-dim);}
+#manualview h2 {font-family: "Silkscreen", monospace;
+    font-size: 15px; letter-spacing: 1px;
+    margin-bottom: 14px;
+    display:flex; align-items:center; gap:10px;}
+#manualview h2::before {content:""; width:10px; height:10px; background:var(--m5);
+    box-shadow: 2px 2px 0 var(--ink);}
+#manualview .rig {position: relative; height: 360px;}
+#manualview .stick {position:absolute; left:50%; top:50%; transform:translate(-50%,-50%);
+    width: 200px; height: 200px;
+    background: linear-gradient(160deg,#ff8a52 0%,var(--m5) 55%,#e8531f 100%);
+    border: 3px solid var(--ink); border-radius: 22px;
+    box-shadow: 0 10px 24px -10px #c0440088, inset 0 2px 0 #ffffff40, inset 0 -4px 0 #00000020;
+    animation: bob 5s ease-in-out infinite;}
+@keyframes bob{ 50% { transform:translate(-50%,-51.5%) rotate(.6deg) } }
+#manualview .lcd {position:absolute; inset:9px;
+    background: var(--screen); border-radius: 16px;
+    border: 2px solid #000;
+    box-shadow: inset 0 0 12px #000;
+    display:grid; place-items:center;
+    overflow:hidden;}
+#manualview .face {font-family:"Silkscreen",monospace; color:#cfe8cf; font-size:18px; text-align:center; line-height:1.4;}
+#manualview .face .zz {color:#5e7a5e; font-size:10px; display:block; animation: zz 2.4s ease-in-out infinite;}
+@keyframes zz{ 50% { transform: translate(2px,-3px); opacity:.5 } }
+#manualview .btn-top {position:absolute; top:-6px; transform:translateX(-50%);
+    width:13px; height:13px; border-radius:50%;
+    background: linear-gradient(#ff9a63,var(--m5) 55%,#e0511e);
+    border:2px solid var(--ink);
+    box-shadow: inset 0 1px 0 #ffffff55, inset 0 -2px 0 #00000035;}
+#manualview .btn-key {left:60px;}
+#manualview .btn-pwr {left:100px;}
+#manualview .btn-boot {left:140px;}
+#manualview .usb {position:absolute; left:50%; bottom:-7px; transform:translateX(-50%);
+    width:34px; height:9px; background:#333; border:2px solid var(--ink); border-radius:0 0 4px 4px;}
+#manualview .pinv {position:absolute; top:14px; transform:translateX(-50%);
+    display:flex; flex-direction:column; align-items:center; gap:5px;
+    font-family:"Silkscreen",monospace; font-size:11px; text-align:center;
+    white-space:nowrap;}
+#manualview .pinv .tag {background:var(--ink); color:var(--paper); padding:2px 8px 4px; border-radius:4px;}
+#manualview .pinv .tag.ok {background:var(--m5); color:var(--ink);}
+#manualview .pinv .tag.no {background:var(--no);}
+#manualview .pinv .tag.dim {background:var(--ink-dim);}
+#manualview .pinv .wire {width:2px; background:var(--ink); flex:none;}
+#manualview .pinv .dot {width:7px; height:7px; border-radius:50%; background:var(--ink); flex:none;}
+#manualview .pinv small {font-family:"DM Mono",monospace; color:var(--ink-dim); font-size:10px; display:block; margin-top:3px;}
+#manualview .p-key {left:128px;}
+#manualview .p-key .wire {height:20px;}
+#manualview .p-pwr {left:178px;}
+#manualview .p-pwr  .wire {height:20px;}
+#manualview .p-boot {left:228px;}
+#manualview .p-boot .wire {height:20px;}
+#manualview .pin {position:absolute; font-family:"Silkscreen",monospace; font-size:11px;
+    display:flex; align-items:center; gap:8px; white-space:nowrap;}
+#manualview .pin .tag {background:var(--ink-dim); color:var(--paper); padding:2px 8px 4px; border-radius:4px;}
+#manualview .pin .wire {height:2px; background:var(--ink); flex:none;}
+#manualview .pin .dot {width:7px; height:7px; border-radius:50%; background:var(--ink); flex:none;}
+#manualview .pin small {font-family:"DM Mono",monospace; color:var(--ink-dim); font-size:10px; display:block; margin-top:4px;}
+#manualview .p-usb {left:198px; top:290px;}
+#manualview .p-usb .wire {width:50px;}
+#manualview .gestures {display:grid; grid-template-columns:1fr 1fr; gap:8px;}
+#manualview .gest {border:1.5px solid var(--ink); border-radius:8px; padding:9px 11px 8px;
+    background:var(--paper-2); font-size:12px; line-height:1.35;
+    box-shadow: 2px 2px 0 var(--ink);}
+#manualview .gest b {font-family:"Silkscreen",monospace; font-size:11px; display:block;}
+#manualview .controls {width:100%; border-collapse:collapse; font-size:12.5px; margin-bottom:20px;}
+#manualview .controls th,
+#manualview .controls td {text-align:left; padding:8px 10px; border-bottom:1.5px solid #00000018;}
+#manualview .controls th {font-family:"Silkscreen",monospace; font-weight:400; font-size:10px;
+    background:var(--ink); color:var(--paper); border-bottom:none;}
+#manualview .controls th:first-child {border-radius:6px 0 0 0;}
+#manualview .controls th:last-child {border-radius:0 6px 0 0;}
+#manualview .controls td:first-child {font-family:"Silkscreen",monospace; font-size:11px; white-space:nowrap;}
+#manualview .controls tr:hover td {background:#00000007;}
+#manualview .key {display:inline-block; min-width:18px; text-align:center;
+    padding:0 7px 2px; border:1.5px solid var(--ink); border-radius:5px;
+    background:var(--paper-2); box-shadow:1.5px 1.5px 0 var(--ink);
+    font-family:"Silkscreen",monospace; font-size:11px;}
+#manualview .key.a {background:var(--m5); color:var(--ink);}
+#manualview .ok {color:var(--ok); font-weight:500;}
+#manualview .no {color:var(--no); font-weight:500;}
+#manualview .dim {color:var(--ink-dim);}
+#manualview .audio-cues tr.play {cursor: pointer;}
+#manualview .audio-cues tr.play:hover td {background: #ff6b3518;}
+#manualview .audio-cues tr.play:active td {background: #ff6b3530;}
+#manualview .audio-cues tr.play td:first-child::before {content: "▸ "; color: var(--m5);}
+#manualview .note {font-size:11.5px; font-style:italic; color:var(--ink-dim);
+    padding:8px 12px; border-left:3px solid var(--m5); background:#ff6b3512;
+    margin-bottom:18px; border-radius:0 6px 6px 0;}
+#manualview .moods {display:grid; grid-template-columns:repeat(7,1fr); gap:6px; margin-bottom:18px;}
+#manualview .mood {border:1.5px solid var(--ink); border-radius:7px; padding:8px 2px 7px;
+    text-align:center; background:var(--paper-2);
+    font-size:9.5px; line-height:1.25; min-width:0;
+    box-shadow:1.5px 1.5px 0 var(--ink);
+    transition: transform .12s;}
+#manualview .mood:hover {transform:translateY(-2px);}
+#manualview .mood .ico {font-family:"Silkscreen",monospace; font-size:13px; display:block; margin-bottom:3px; white-space:nowrap; overflow:hidden;}
+#manualview .mood b {font-family:"Silkscreen",monospace; font-size:9px; display:block; letter-spacing:.5px;}
+#manualview .mood span {color:var(--ink-dim);}
+#manualview .dotviz {display:flex; align-items:center; gap:14px; margin-bottom:8px;
+    border:1.5px solid var(--ink); border-radius:8px; padding:12px 14px;
+    background:var(--screen); box-shadow:2px 2px 0 var(--ink);}
+#manualview .dotviz .row {display:flex; gap:7px;}
+#manualview .dotviz .d {width:9px; height:9px; border-radius:50%;}
+#manualview .dotviz .d.g {background:#3ddc63; box-shadow:0 0 5px 1px #3ddc6399;}
+#manualview .dotviz .d.a {background:#ffcf4d; box-shadow:0 0 5px 1px #ffcf4d99;}
+#manualview .dotviz .d.e {background:#5a5a5a;}
+#manualview .dotviz .legend {font-size:11px; color:#cfcac0; line-height:1.5;}
+#manualview .dotviz .legend b {color:#fff; font-family:"Silkscreen",monospace; font-size:9px;}
+#manualview .pair {display:flex; gap:8px; align-items:stretch;}
+#manualview .step {flex:1; border:1.5px solid var(--ink); border-radius:8px;
+    padding:10px 11px 9px; font-size:11.5px; line-height:1.35;
+    background:var(--paper); position:relative;
+    box-shadow:2px 2px 0 var(--ink);}
+#manualview .step::before {content: attr(data-n);
+    position:absolute; top:-9px; left:-9px;
+    width:22px; height:22px; border-radius:50%;
+    background:var(--m5); border:2px solid var(--ink);
+    font-family:"Silkscreen",monospace; font-size:12px;
+    display:grid; place-items:center; padding-bottom:2px;}
+#manualview .step b {font-family:"Silkscreen",monospace; font-size:10px; display:block; margin-bottom:3px;}
+#manualview .arrow {align-self:center; font-family:"Silkscreen",monospace; color:var(--ink-dim);}
+#manualview footer {border-top:2px dashed var(--ink-dim);
+    padding:16px 32px 18px; margin-top:6px;
+    display:grid; grid-template-columns:420px 1fr; gap:28px; align-items:center;
+    font-size:11px; line-height:1.5;}
+#manualview footer b {font-family:"Silkscreen",monospace; font-size:11px; letter-spacing:.5px;}
+#manualview footer .reset {color:var(--ink-dim);}
+#manualview footer .hack {background:var(--hi); border:1.5px solid var(--ink); border-radius:8px;
+    padding:9px 14px; box-shadow:2px 2px 0 var(--ink);}
+#manualview footer code {font-family:"DM Mono",monospace; font-weight:500;}
+@media (max-width: 920px) {
+#manualview main,
+#manualview footer {grid-template-columns: 1fr;}
+#manualview .col + .col {border-left:none; border-top:2px dashed var(--ink-dim);}
+#manualview .moods {grid-template-columns:repeat(4,1fr);}
+#manualview .stamp {display:none;}
+}
+@media print {
+.tabs, #panelview { display:none !important; }
+#manualview .msheet {box-shadow:none; border-radius:0; width:100%; animation:none;}
+#manualview .stick {animation:none;}
+@page{ margin:10mm; }
+}
+#manualview { font-size:16px; -webkit-font-smoothing:antialiased; }
+#manualview .msheet { margin:0 auto; }
+#manualview .audio-cues tr.play:focus-visible { outline:3px solid var(--m5); outline-offset:-3px; }
+#manualview a { color:inherit; font-weight:500; }
 </style>
 </head>
 <body>
+<div id="alert" class="sr" aria-live="assertive" role="alert"></div>
+<div class="tabs" role="tablist" aria-label="Page view">
+  <button role="tab" id="tab-panel" aria-controls="panelview" aria-selected="true" title="Live control panel for the device over USB.">Panel<span id="tab-flag"></span></button>
+  <button role="tab" id="tab-manual" aria-controls="manualview" aria-selected="false" tabindex="-1" title="The field manual: controls, menus, moods and the chirp table.">Manual</button>
+</div>
+<div id="panelview" role="tabpanel" aria-labelledby="tab-panel">
 <div class="sheet">
   <header>
     <h1>BUDDY PANEL</h1>
     <div class="row"><span id="status" class="dim" title="USB connection to the device.">not connected</span><span id="age" class="dim" title="Time since the last reply from the device; turns red when it is more than 5 s old."></span><button id="connect" title="Pick the device USB port; Disconnect stops the page reconnecting on reload.">Connect</button></div>
   </header>
   <div id="msg"></div>
-  <div id="alert" class="sr" aria-live="assertive" role="alert"></div>
   <section id="prompt">
     <h2>Approval needed</h2>
     <div class="tool" id="p-tool" title="The tool Claude wants to run."></div>
@@ -105,6 +303,205 @@
     <p style="margin-top:8px">Screen: <b id="ui">—</b></p>
 </section>
 </div>
+</div>
+<div id="manualview" role="tabpanel" aria-labelledby="tab-manual" hidden>
+<article class="msheet">
+
+  <header>
+    <div class="mast">
+      <h1>DESKTOP BUDDY<br>FIELD MANUAL</h1>
+      <div class="sub">ESP32-S3-Touch-AMOLED-2.16 · keep near desk</div>
+    </div>
+    <div class="stamp">
+      100%<br><b>HACKABLE</b><br>SEE&nbsp;FOOTER&nbsp;↓
+    </div>
+  </header>
+
+  <main>
+    <!-- ─────── LEFT: anatomy ─────── -->
+    <section class="col">
+      <h2>Anatomy</h2>
+
+      <div class="rig">
+        <div class="stick">
+          <div class="lcd">
+            <div class="face">
+              <span class="zz">z Z</span>
+              (&nbsp;-&nbsp;.&nbsp;-&nbsp;)
+            </div>
+          </div>
+          <div class="btn-top btn-key"></div>
+          <div class="btn-top btn-pwr"></div>
+          <div class="btn-top btn-boot"></div>
+          <div class="usb"></div>
+        </div>
+
+        <div class="pinv p-key">
+          <span class="tag ok">KEY</span>
+          <span class="wire"></span><span class="dot"></span>
+        </div>
+        <div class="pinv p-pwr">
+          <span class="tag dim">PWR</span>
+          <span class="wire"></span><span class="dot"></span>
+        </div>
+        <div class="pinv p-boot">
+          <span class="tag no">BOOT</span>
+          <span class="wire"></span><span class="dot"></span>
+        </div>
+        <div class="pin p-usb"><span class="dot"></span><span class="wire"></span>
+          <div><span class="tag">USB-C</span><small>charge · clock · panel</small></div>
+        </div>
+      </div>
+      <p class="note" style="margin-top:6px">
+        All three keys sit in a single row on the <b>top edge</b> of the
+        case — not on the front or sides. No physical LED either; alerts
+        show as a red pill along the top of the on-screen UI instead.
+      </p>
+
+      <h2>Gestures</h2>
+      <div class="gestures">
+        <div class="gest"><b>SHAKE IT</b>Buddy gets dizzy. Purely for your amusement.</div>
+        <div class="gest"><b>FACE-DOWN</b>Naps &amp; refills energy. Flip back up to wake.</div>
+        <div class="gest"><b>ON ITS SIDE</b>While charging on USB, becomes a desk clock.</div>
+        <div class="gest"><b>LEAVE IT</b>Sleeps after 30s (5 min on the clock face); on
+          battery it dims instead while a session is busy, so the last frame stays up.</div>
+        <div class="gest"><b>LOW BATTERY</b>On battery, a glyph top-left turns yellow at 20% and red
+          at 10% (one chirp each; clears when charging). Percent is a typical Li-ion estimate, untested on this cell.</div>
+      </div>
+
+      <h2>Session Dots</h2>
+      <div class="dotviz">
+        <div class="row">
+          <span class="d g"></span><span class="d g"></span>
+          <span class="d a"></span><span class="d e"></span>
+        </div>
+        <div class="legend">
+          <b>GREEN</b> running &nbsp;·&nbsp; <b>AMBER</b> waiting &nbsp;·&nbsp; <b>GREY</b> just finished<br>
+          top-right corner · one dot per active Claude session
+        </div>
+      </div>
+      <p class="note">
+        A dot is a <i>position</i>, not a specific session — the wire protocol
+        only ever sends counts. A finished slot stays grey for 20s before
+        it's reused.
+      </p>
+
+      <h2>Audio Cues</h2>
+      <table class="controls audio-cues" id="mCues">
+        <thead><tr><th>EVENT</th><th>TONE</th></tr></thead>
+        <tbody id="mCueBody"></tbody>
+      </table>
+      <p class="note">Tap a row (or press Enter on it) to hear it in this browser, at the Browser volume set on the Panel tab; it does not play on the device.
+        <span id="mCueNote" class="dim"></span></p>
+      <p class="note">Want a live view of the screen, approvals and settings from your PC? Use the <a href="#panel">Panel</a> tab in Chrome or Edge and connect over USB. There you can change what each sound plays (saved on the device), play chirps in the browser only (mute the device), and back up / restore your stats, settings and sounds as a JSON file.</p>
+    </section>
+
+    <!-- ─────── RIGHT: operation ─────── -->
+    <section class="col">
+      <h2>Controls</h2>
+      <table class="controls">
+        <tr><th>INPUT</th><th>NORMALLY</th><th>ON A PROMPT</th></tr>
+        <tr>
+          <td><span class="key a">KEY</span> tap</td>
+          <td>show/hide stats page</td>
+          <td><span class="ok">✔ APPROVE</span></td>
+        </tr>
+        <tr>
+          <td><span class="key">BOOT</span> tap</td>
+          <td>next info page</td>
+          <td><span class="no">✘ DENY</span></td>
+        </tr>
+        <tr>
+          <td><span class="key">PWR</span> tap</td>
+          <td colspan="2">screen on/off <span class="dim">— never navigates, any screen</span></td>
+        </tr>
+        <tr>
+          <td><span class="key a">KEY</span> hold&nbsp;0.6s</td>
+          <td colspan="2">open menu <span class="dim">(hold again in a menu to go back)</span></td>
+        </tr>
+        <tr>
+          <td><span class="key">BOOT</span> hold&nbsp;0.6s</td>
+          <td colspan="2">mute / unmute</td>
+        </tr>
+        <tr>
+          <td><span class="key">PWR</span> hold&nbsp;1.2s</td>
+          <td colspan="2">power off <span class="dim">(from anywhere, including a prompt)</span></td>
+        </tr>
+        <tr>
+          <td class="dim">in a menu</td>
+          <td colspan="2"><span class="key">PWR</span> cursor up&nbsp;&nbsp;·&nbsp;&nbsp;<span class="key a">KEY</span> cursor down&nbsp;&nbsp;·&nbsp;&nbsp;<span class="key">BOOT</span> select</td>
+        </tr>
+        <tr>
+          <td class="dim">touch</td>
+          <td colspan="2">short tap anywhere → heart reaction <span class="dim">(no swipes)</span> · on a screen that is off or battery-dimmed, a tap only wakes it (that tap is swallowed) · doesn't wake a face-down nap · never approves or denies</td>
+        </tr>
+      </table>
+
+      <p class="note">
+        <b>PWR</b> is power only — it never changes what's on screen, so
+        reaching for it in the dark can't lose your place. Approve within
+        <b>5&nbsp;seconds</b> and your buddy throws hearts at you; every
+        <b>50K&nbsp;tokens</b> it levels up with confetti.
+      </p>
+
+      <h2>Settings Menu</h2>
+      <table class="controls">
+        <tr><th>ITEM</th><th>VALUES</th><th>NOTES</th></tr>
+        <tr><td>brightness</td><td>0–4</td><td class="dim">screen brightness level</td></tr>
+        <tr><td>volume</td><td>0/20/40/60/80/100</td><td class="dim">hardware codec volume</td></tr>
+        <tr><td>sound</td><td>on/off</td><td class="dim">mutes all chirps (the panel can also mute the device and play them in the browser)</td></tr>
+        <tr><td>bluetooth</td><td>on/off</td><td class="dim">stored pref · radio stays live</td></tr>
+        <tr><td>led</td><td>on/off</td><td class="dim">on-screen attention pulse (called Attention flash in the panel)</td></tr>
+        <tr><td>transcript</td><td>on/off</td><td class="dim">HUD overlay</td></tr>
+        <tr><td>clock rot</td><td>auto/portrait/landscape</td><td class="dim">clock face orientation</td></tr>
+        <tr><td>ascii pet</td><td>cycles species</td><td class="dim">includes GIF mode if installed</td></tr>
+        <tr><td>uptime</td><td>on/off</td><td class="dim">session + last-session rows</td></tr>
+        <tr><td>rotation</td><td>0/180/270</td><td class="dim">panel rotation — no 90°, it'd put the keys on the bottom edge</td></tr>
+        <tr><td>reset</td><td>—</td><td class="dim">delete char / factory reset</td></tr>
+      </table>
+      <p class="note">
+        Hold <b>KEY</b> to open <b>menu → settings</b>. <b>PWR</b> moves the
+        cursor up, <b>KEY</b> moves it down, <b>BOOT</b> selects; hold
+        <b>KEY</b> again to back out a level.
+      </p>
+
+      <h2>The Seven Moods</h2>
+      <div class="moods">
+        <div class="mood"><span class="ico">(-.-)</span><b>SLEEP</b><span>no link</span></div>
+        <div class="mood"><span class="ico">(·_·)</span><b>IDLE</b><span>connected</span></div>
+        <div class="mood"><span class="ico">(･﹏･)</span><b>BUSY</b><span>working</span></div>
+        <div class="mood"><span class="ico" style="color:var(--no)">(!o!)</span><b>ATTN</b><span>approve!</span></div>
+        <div class="mood"><span class="ico">\(^o^)</span><b>PARTY</b><span>level up</span></div>
+        <div class="mood"><span class="ico">(@_@)</span><b>DIZZY</b><span>shaken</span></div>
+        <div class="mood"><span class="ico" style="color:var(--no)">(♥‿♥)</span><b>HEART</b><span>fast ok</span></div>
+      </div>
+
+      <h2>Pairing</h2>
+      <div class="pair">
+        <div class="step" data-n="1"><b>DESKTOP</b>Help → Troubleshooting → Enable Developer Mode</div>
+        <span class="arrow">›</span>
+        <div class="step" data-n="2"><b>OPEN</b>Developer → Hardware Buddy → <i>Connect</i></div>
+        <span class="arrow">›</span>
+        <div class="step" data-n="3"><b>PAIR</b>Pick <code>Claude-XXXX</code>, type the 6-digit code shown on the stick</div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="reset">
+      <b>FACTORY RESET</b><br>
+      hold KEY › settings › reset › factory reset › tap twice
+    </div>
+    <div class="hack">
+      <b style="color:var(--m5)">MAKE IT YOURS ✎</b>&nbsp;
+      The firmware is open source — clone
+      <code>github.com/sbutwina/claude-desktop-buddy-esp32</code>, point Claude&nbsp;Code at it,
+      and reshape the board however you like. New pets, new screens, new rules.
+    </div>
+  </footer>
+
+</article>
+</div>
 <script>
 // <pure>
 function backupName(d) {
@@ -124,6 +521,11 @@ var TONE = { minHz: 100, maxHz: 6000, minMs: 10, maxMs: 1000, max: 3 };
 function clampN(v, lo, hi) { v = Math.round(+v); return isNaN(v) ? lo : Math.min(hi, Math.max(lo, v)); }
 function clampTone(t) { return [clampN(t[0], TONE.minHz, TONE.maxHz), clampN(t[1], TONE.minMs, TONE.maxMs)]; }
 function toneText(t) { return t.map(function (x) { return x[0] + ' Hz / ' + x[1] + ' ms'; }).join(' → '); }
+// Chirp table rows: the device's live cues when it has sent them, else the firmware defaults.
+function chirpRows(cues) {
+  var live = !!(cues && cues.length), src = live ? cues : CUE_DEFAULTS;
+  return { live: live, rows: src.map(function (c) { return { n: c.n, t: c.t, text: toneText(c.t) }; }) };
+}
 // Approval safety: the buttons act on the prompt that was shown, never on whatever the latest poll holds.
 var LOCK_MS = 1000;
 function promptShown(shown, p, now) {      // call on every render with the device's current prompt (or null)
@@ -270,7 +672,7 @@ function decideCmd(shown, decision, now) { // the command to send for a click, o
     var p = port; port = reader = writer = null;
     if (p) p.close().catch(function () {});
     $('status').textContent = why; $('connect').textContent = 'Connect';
-    $('prompt').classList.remove('on'); shown = null; document.title = baseTitle; $('alert').textContent = ''; $('age').textContent = '';
+    $('prompt').classList.remove('on'); shown = null; document.title = baseTitle; $('alert').textContent = ''; $('age').textContent = ''; flagTab(false);
     cues = null; renderCues();
     ROWS.forEach(function (r) { r.busy = null; clearTimeout(r.ctl && r.ctl._t); });
     applyState();
@@ -281,7 +683,7 @@ function decideCmd(shown, decision, now) { // the command to send for a click, o
     catch (e) { /* picker cancelled */ }
   }
 
-  // ---- sound (synth lifted from docs/manual.html) ----
+  // ---- sound (the one synth in this file; the Manual tab's chirp table uses it too) ----
   var ctx, vol = Math.min(100, Math.max(0, parseInt(localStorage.panelVol, 10) || (localStorage.panelVol === '0' ? 0 : 100)));
   function ensureCtx() {
     if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)();
@@ -310,9 +712,10 @@ function decideCmd(shown, decision, now) { // the command to send for a click, o
   // ---- sound cues: one row per cue (device's current tones when connected, firmware defaults otherwise) ----
   function cueList() { return cues || CUE_DEFAULTS.map(function (c) { return { n: c.n, t: c.t, def: true }; }); }
   function renderCues() {
-    var list = cueList(), key = JSON.stringify(list);
+    var list = cueList(), key = (cues ? 'live' : 'def') + JSON.stringify(list);
     if (key === cuesKey) return;
     cuesKey = key; editIdx = -1; draft = null;   // device changed under us: drop any open editor
+    renderChirps();
     var box = $('cues'); box.textContent = '';
     list.forEach(function (c, i) {
       var row = document.createElement('div'); row.className = 'cue';
@@ -327,6 +730,19 @@ function decideCmd(shown, decision, now) { // the command to send for a click, o
       row.appendChild(nm); row.appendChild(tn); row.appendChild(pl); row.appendChild(ed); box.appendChild(row);
     });
     applyState();
+  }
+  function renderChirps() {   // Manual tab chirp table
+    var r = chirpRows(cues), tb = $('mCueBody'); tb.textContent = '';
+    r.rows.forEach(function (c) {
+      var tr = document.createElement('tr'), a = document.createElement('td'), b = document.createElement('td');
+      tr.className = 'play'; tr.tabIndex = 0; tr.setAttribute('aria-label', 'Play ' + c.n);
+      a.textContent = c.n; b.textContent = c.text; tr.appendChild(a); tr.appendChild(b);
+      function go() { ensureCtx(); play(c.t); }
+      tr.onclick = go; tr.onkeydown = function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } };
+      tb.appendChild(tr);
+    });
+    set($('mCueNote'), r.live ? "Showing your device's sounds." : 'Showing default sounds (connect the device to see yours).');
+    $('mCueNote').title = r.live ? 'Read from the connected device, including any sounds you changed.' : 'The firmware defaults; connect the device to see its current sounds.';
   }
   function openEditor(row, c, i) {
     var old = $('cues').querySelector('.cue-ed'); if (old) old.remove();
@@ -437,6 +853,7 @@ function decideCmd(shown, decision, now) { // the command to send for a click, o
       if (shown !== was) $('alert').textContent = 'Approval needed: ' + d.p.tool + '. ' + d.p.hint;   // once per new prompt
     } else { pr.classList.remove('on'); $('alert').textContent = ''; }
     document.title = (d.p && !d.p.sent ? '⚠ Approve? — ' : '') + baseTitle;
+    flagTab(!!(d.p && !d.p.sent));
 
     kv($('stats'), [['mood', pips(p.mood, 4, '♥', '♡'), 'Driven by how fast you answer approvals (median of the last 8), dragged down if you deny more than a third.'],
       ['fed', pips(p.fed, 10, '●', '○'), 'Progress to the next level: one pip per 5K output tokens.'],
@@ -493,6 +910,35 @@ function decideCmd(shown, decision, now) { // the command to send for a click, o
     set(ok, left > 0 ? 'Approve (' + left + ')' : 'Approve'); set(no, left > 0 ? 'Deny (' + left + ')' : 'Deny');
     clearTimeout(lockT);
     if (left > 0) lockT = setTimeout(applyState, LOCK_MS - (now - shown.since) + 20);   // unlock right on time, not at the next 500 ms tick
+  }
+
+  // ---- tabs: Panel | Manual (#panel / #manual); the serial link and polling keep running while Manual is shown ----
+  var TABS = ['panel', 'manual'];
+  function flagTab(on) {   // an approval waits in the hidden Panel view: say so on its tab
+    $('tab-panel').classList.toggle('attn', on); set($('tab-flag'), on ? ' (approval needed)' : '');
+  }
+  function showTab(name, focus, quiet) {
+    if (TABS.indexOf(name) < 0) name = 'panel';
+    TABS.forEach(function (n) {
+      var on = n === name, t = $('tab-' + n);
+      t.setAttribute('aria-selected', on ? 'true' : 'false'); t.tabIndex = on ? 0 : -1; $(n + 'view').hidden = !on;
+      if (on && focus) t.focus();
+    });
+    document.body.classList.toggle('mview', name === 'manual');
+    if (!quiet && location.hash.slice(1) !== name) location.hash = name;
+  }
+  function initTabs() {
+    TABS.forEach(function (n, i) {
+      var t = $('tab-' + n);
+      t.onclick = function () { showTab(n); };
+      t.onkeydown = function (e) {
+        var j = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: TABS.length - 1 }[e.key];
+        if (j === undefined) return;
+        e.preventDefault(); showTab(TABS[(j + TABS.length) % TABS.length], true);
+      };
+    });
+    window.addEventListener('hashchange', function () { showTab(location.hash.slice(1)); });
+    showTab(location.hash.slice(1), false, true);
   }
 
   // ---- wire up controls ----
@@ -558,7 +1004,7 @@ function decideCmd(shown, decision, now) { // the command to send for a click, o
       navigator.serial.getPorts().then(function (ps) { if (ps.length && !localStorage['panelManualDisconnect']) open(ps[0]); });
     }
   }
-  init(); applyState();
+  initTabs(); init(); applyState();
 })();
 </script>
 </body>
