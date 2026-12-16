@@ -170,7 +170,7 @@
   async function open(p) {
     try { await p.open({ baudRate: 115200 }); }
     catch (e) { msg('Could not open the port. Another program (pio device monitor, flash_character.py, a desktop bridge) may be holding it.'); return; }
-    port = p; msg('');
+    port = p; msg(''); localStorage.removeItem('panelManualDisconnect');
     reader = p.readable.getReader(); writer = p.writable.getWriter();
     conn = true; buf = ''; lastG = lastB = -1; baseline = false; inflight = 0; st = null;
     $('status').textContent = 'connected'; $('connect').textContent = 'Disconnect';
@@ -187,7 +187,7 @@
     $('prompt').classList.remove('on');
   }
   async function connect() {
-    if (conn) { try { await reader.cancel(); } catch (e) {} return; }
+    if (conn) { localStorage['panelManualDisconnect'] = '1'; try { await reader.cancel(); } catch (e) {} return; }
     try { open(await navigator.serial.requestPort({ filters: [{ usbVendorId: 0x303a }] })); }
     catch (e) { /* picker cancelled */ }
   }
@@ -307,7 +307,7 @@
     });
     if (navigator.serial) {
       navigator.serial.addEventListener('disconnect', function () { drop('disconnected'); });
-      navigator.serial.getPorts().then(function (ps) { if (ps.length) open(ps[0]); });
+      navigator.serial.getPorts().then(function (ps) { if (ps.length && !localStorage['panelManualDisconnect']) open(ps[0]); });
     }
   }
   init();
