@@ -334,6 +334,15 @@ static void panel_btn() {
   CHECK(displayMode == INFO);
 }
 
+static void panel_pwr_hold_refused() {
+  sim::boot(); sim::step(500);
+  CHECK(ask(R"({"cmd":"panel_btn","btn":"pwr","hold":true})", "panel_btn")["ok"] == false);
+  sim::step(2000);
+  CHECK(!sim::powerOffCalled);
+  CHECK(ask(R"({"cmd":"panel_btn","btn":"pwr"})", "panel_btn")["ok"] == true);   // tap still fine
+  CHECK(!strcmp(ask(R"({"cmd":"panel_bogus\"x"})", "panel_unknown")["ack"] | "", "panel_unknown"));
+}
+
 static void panel_set() {
   sim::boot(); sim::step(500);
   CHECK(ask(R"({"cmd":"panel_set","idx":2})", "panel_set")["ok"] == true);   // sound toggle
@@ -391,7 +400,7 @@ static const struct { const char* name; void (*fn)(); } SCENARIOS[] = {
   {"battery_busy_dim", battery_busy_dim}, {"battery_screen_off_stays_off", battery_screen_off_stays_off},
   {"battery_curve", battery_curve}, {"battery_glyph_screens", battery_glyph_screens},
   {"panel_escape", panel_escape}, {"panel_state", panel_state}, {"panel_not_connected", panel_not_connected},
-  {"panel_btn", panel_btn}, {"panel_set", panel_set}, {"panel_decide", panel_decide},
+  {"panel_btn", panel_btn}, {"panel_pwr_hold_refused", panel_pwr_hold_refused}, {"panel_set", panel_set}, {"panel_decide", panel_decide},
   {"panel_beeps", panel_beeps}, {"panel_reset_acks_first", panel_reset_acks_first},
 };
 

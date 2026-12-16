@@ -167,10 +167,12 @@ trust boundary.
 | Command | Payload | Effect | Reply |
 |---|---|---|---|
 | `panel_state` | `g` (last `g` seen), `b` (last `b.n` seen), both optional | snapshot of device state | `{"ack":"panel_state","ok":true,"data":{...}}` |
-| `panel_btn` | `btn`: `"pwr"`\|`"key"`\|`"boot"`, `hold`: bool | one virtual button press (tap, or hold past the long-press threshold); `ok:false` on a bad `btn` or if a press is still in flight | `{"ack":"panel_btn","ok":<bool>}` |
+| `panel_btn` | `btn`: `"pwr"`\|`"key"`\|`"boot"`, `hold`: bool | one virtual button press (tap, or hold past the long-press threshold); `ok:false` on a bad `btn`, if a press is still in flight, or for `pwr` with `hold:true` (a PWR hold powers the device off; refused remotely) | `{"ack":"panel_btn","ok":<bool>}` |
 | `panel_set` | `idx` 0..9 (settings row) | same as selecting that settings row; `ok:false` for the reset/back rows or out of range | `{"ack":"panel_set","ok":<bool>}` |
 | `panel_decide` | `id`, `decision`: `"once"`\|`"deny"` | answers the pending prompt only if `id` equals the current prompt id and it is unanswered | `{"ack":"panel_decide","ok":<bool>}` |
 | `panel_reset` | `item`: `"char"`\|`"factory"` | delete character / factory reset, then restart (no on-device confirm; the page confirms) | `{"ack":"panel_reset","ok":<bool>}` sent before the restart |
+
+An unrecognised `panel_*` command is answered `{"ack":"panel_unknown","ok":false}`.
 
 `panel_state` `data` (strings are JSON-escaped; `p` is absent when no prompt is
 pending; `lines` is absent when `g` equals the request `g`):
