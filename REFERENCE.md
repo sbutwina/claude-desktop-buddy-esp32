@@ -156,6 +156,44 @@ populate the Hardware Buddy window's stats panel:
 
 You can omit fields you don't have. `bat.mA` negative means charging.
 
+## USB panel commands (`panel_*`, USB-only reply)
+
+Used by the browser Web Serial control panel. Same newline-terminated JSON
+stream as USB mode; replies are written to the USB serial port ONLY, never over
+BLE. These commands do not count as a bridge heartbeat, so polling never makes
+the device report "connected". There is no auth: physical USB access is the
+trust boundary.
+
+| Command | Payload | Effect | Reply |
+|---|---|---|---|
+| `panel_state` | `g` (last `g` seen), `b` (last `b.n` seen), both optional | snapshot of device state | `{"ack":"panel_state","ok":true,"data":{...}}` |
+| `panel_btn` | `btn`: `"pwr"`\|`"key"`\|`"boot"`, `hold`: bool | one virtual button press (tap, or hold past the long-press threshold); `ok:false` on a bad `btn` or if a press is still in flight | `{"ack":"panel_btn","ok":<bool>}` |
+| `panel_set` | `idx` 0..9 (settings row) | same as selecting that settings row; `ok:false` for the reset/back rows or out of range | `{"ack":"panel_set","ok":<bool>}` |
+| `panel_decide` | `id`, `decision`: `"once"`\|`"deny"` | answers the pending prompt only if `id` equals the current prompt id and it is unanswered | `{"ack":"panel_decide","ok":<bool>}` |
+| `panel_reset` | `item`: `"char"`\|`"factory"` | delete character / factory reset, then restart (no on-device confirm; the page confirms) | `{"ack":"panel_reset","ok":<bool>}` sent before the restart |
+
+`panel_state` `data` (strings are JSON-escaped; `p` is absent when no prompt is
+pending; `lines` is absent when `g` equals the request `g`):
+
+```json
+{"st":{"a":"busy","b":"busy","dots":["run","wait"]},
+ "s":{"tot":3,"run":1,"wait":1,"done":false,"tok":31200,"age":2,"conn":true,"via":"bt","msg":"..."},
+ "p":{"id":"req_abc","tool":"Bash","hint":"rm -rf /tmp/foo","w":12,"sent":false},
+ "g":47,"lines":["newest","..."],
+ "pet":{"lv":3,"tok":184502,"appr":18,"deny":2,"nap":3600,"mood":3,"fed":7,"en":4,"vel":[0,0,0,0,0,0,0,0]},
+ "dev":{"pct":82,"mV":4050,"mA":-120,"usb":true,"chg":false,"heap":178432,"hmin":151200,"psram":7000000,
+        "up":12345,"br":4,"tC":31,"ble":"enc","bt":"Claude-1A2B","mac":"AA:BB:CC:DD:EE:FF",
+        "pet":"Buddy","own":"Scott","spec":"capybara","gif":true},
+ "cfg":{"brightness":4,"volume":60,"sound":true,"bluetooth":true,"led":true,"transcript":true,
+        "clock_rot":0,"ascii_pet":1,"uptime":true,"rotation":180},
+ "ui":{"mode":0,"pg":0,"menu":0,"set":0,"rst":0,"sel":0,"off":0,"nap":0,"pk":0},
+ "b":{"n":12,"q":[[400,95],[480,35]]},
+ "x":{"a":0,"d":0,"t":0}}
+```
+
+`b.n` is a running beep counter and `b.q` the (up to 8) beeps newer than the
+request `b`; a muted device queues none. `ui.mode` is 0 home, 1 pet, 2 info.
+
 ## Folder push
 
 The Hardware Buddy window has a drop target. Dropping a folder there streams

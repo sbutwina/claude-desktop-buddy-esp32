@@ -8,6 +8,9 @@
 #include <Arduino.h>
 #include <Preferences.h>
 #include "hw/battery_curve.h"
+#include <ArduinoJson.h>
+
+void panelSelfTest();   // src/panel.h, built with -DPANEL_SELFTEST
 
 // Firmware globals (non-static in src/main.cpp).
 extern bool menuOpen, settingsOpen, resetOpen, screenOff, responseSent, busyDimmed;
@@ -262,6 +265,120 @@ static void battery_glyph_screens() {
   heartbeat(PROMPT);    sim::shot("bat_approval");
 }
 
+// ---- USB web panel (src/panel.h) ------------------------------------------------
+static void panel_escape() { panelSelfTest(); }
+
+// Send one line, step the firmware, return the Serial reply line carrying `ack` (parsed).
+static std::string s_lastReply;
+static JsonDocument ask(const char* json, const char* ack) {
+  Serial.out.clear();
+  sim::serialIn(json);
+  sim::step(300);
+  JsonDocument doc;
+  std::string key = std::string("\"ack\":\"") + ack + "\"";
+  size_t pos = 0;
+  while (pos < Serial.out.size()) {
+    size_t e = Serial.out.find('\n', pos);
+    if (e == std::string::npos) e = Serial.out.size();
+    std::string line = Serial.out.substr(pos, e - pos);
+    if (line.find(key) != std::string::npos) { s_lastReply = line; deserializeJson(doc, line); break; }
+    pos = e + 1;
+  }
+  return doc;
+}
+
+static void panel_state() {
+  sim::boot(); sim::step(500);
+  heartbeat(R"({"total":1,"running":1,"waiting":0,"msg":"x","entries":["say \"hi\" C:\\tmp"]})");
+  JsonDocument r = ask(R"({"cmd":"panel_state"})", "panel_state");
+  printf("  panel_state line: %s\n", s_lastReply.c_str());
+  CHECK(r["ok"] == true);
+  JsonObject d = r["data"];
+  CHECK(!d["st"].isNull() && !d["s"].isNull() && !d["dev"].isNull() && !d["cfg"].isNull());
+  CHECK(!strcmp(d["lines"][0] | "", "say \"hi\" C:\\tmp"));      // quote + backslash survive the round trip
+  CHECK(d["s"]["run"] == 1 && d["cfg"]["rotation"] == 180 && d["cfg"]["sound"] == true);
+  int g = d["g"];
+  JsonDocument r2 = ask((std::string("{\"cmd\":\"panel_state\",\"g\":") + std::to_string(g) + "}").c_str(), "panel_state");
+  CHECK(!r2["data"].isNull() && r2["data"]["lines"].isNull());   // unchanged lineGen: no lines
+  CHECK(r2["data"]["p"].isNull());                               // no prompt pending
+}
+
+// Page polling is not a bridge heartbeat: the device must still say "not connected".
+static void panel_not_connected() {
+  sim::boot(); sim::step(500);
+  for (int i = 0; i < 3; i++) ask(R"({"cmd":"panel_state"})", "panel_state");
+  JsonDocument r = ask(R"({"cmd":"panel_state"})", "panel_state");
+  CHECK(r["data"]["s"]["conn"] == false);
+  CHECK(!strcmp(r["data"]["s"]["via"] | "", "none"));
+}
+
+static void panel_btn() {
+  sim::boot(); sim::step(500);
+  // hold KEY opens the menu, like sim::hold(KEY, 700); a second press while one is in flight is refused
+  Serial.out.clear();
+  sim::serialIn(R"({"cmd":"panel_btn","btn":"key","hold":true})");
+  sim::serialIn(R"({"cmd":"panel_btn","btn":"pwr"})");
+  sim::step(300);
+  CHECK(Serial.out.find("{\"ack\":\"panel_btn\",\"ok\":true}") != std::string::npos);
+  CHECK(Serial.out.find("{\"ack\":\"panel_btn\",\"ok\":false}") != std::string::npos);
+  sim::step(1000);
+  CHECK(menuOpen && menuSel == 0);
+  JsonDocument r = ask(R"({"cmd":"panel_btn","btn":"pwr"})", "panel_btn");   // PWR = cursor up at 180 deg
+  CHECK(r["ok"] == true);
+  sim::step(200);
+  CHECK(menuSel == 5);
+  CHECK(ask(R"({"cmd":"panel_btn","btn":"nope"})", "panel_btn")["ok"] == false);
+  // BOOT tap from the home screen opens INFO, same as sim::tap(BOOT)
+  sim::hold(KEY, 700); CHECK(!menuOpen);
+  ask(R"({"cmd":"panel_btn","btn":"boot"})", "panel_btn"); sim::step(200);
+  CHECK(displayMode == INFO);
+}
+
+static void panel_set() {
+  sim::boot(); sim::step(500);
+  CHECK(ask(R"({"cmd":"panel_set","idx":2})", "panel_set")["ok"] == true);   // sound toggle
+  JsonDocument r = ask(R"({"cmd":"panel_state"})", "panel_state");
+  CHECK(r["data"]["cfg"]["sound"] == false);
+  CHECK(ask(R"({"cmd":"panel_set","idx":10})", "panel_set")["ok"] == false); // opens a submenu: refused
+  CHECK(ask(R"({"cmd":"panel_set","idx":11})", "panel_set")["ok"] == false); // "back": refused
+  CHECK(ask(R"({"cmd":"panel_set"})", "panel_set")["ok"] == false);
+  CHECK(!resetOpen);
+}
+
+static void panel_decide() {
+  sim::boot(); heartbeat(PROMPT);
+  CHECK(ask(R"({"cmd":"panel_decide","id":"req_old","decision":"once"})", "panel_decide")["ok"] == false);
+  CHECK(sim::bleOut.empty() && !responseSent);
+  CHECK(ask(R"({"cmd":"panel_decide","id":"req_abc","decision":"maybe"})", "panel_decide")["ok"] == false);
+  JsonDocument s0 = ask(R"({"cmd":"panel_state"})", "panel_state");
+  CHECK(!strcmp(s0["data"]["p"]["id"] | "", "req_abc") && s0["data"]["p"]["sent"] == false);
+  CHECK(ask(R"({"cmd":"panel_decide","id":"req_abc","decision":"once"})", "panel_decide")["ok"] == true);
+  CHECK(sim::bleOut.find("\"decision\":\"once\"") != std::string::npos && sim::bleOut.find("req_abc") != std::string::npos);
+  CHECK(responseSent && beeped(2400));
+  JsonDocument s1 = ask(R"({"cmd":"panel_state"})", "panel_state");
+  CHECK(s1["data"]["pet"]["appr"] == 1);
+  CHECK(ask(R"({"cmd":"panel_decide","id":"req_abc","decision":"once"})", "panel_decide")["ok"] == false);   // already answered
+}
+
+static void panel_beeps() {
+  sim::boot(); heartbeat(PROMPT);                   // prompt arrival chirps (1200, 80)
+  JsonDocument r = ask(R"({"cmd":"panel_state","b":0})", "panel_state");
+  bool found = false;
+  for (JsonArray q : r["data"]["b"]["q"].as<JsonArray>()) found |= (q[0] == 1200 && q[1] == 80);
+  CHECK(found && r["data"]["b"]["n"].as<int>() >= 1);
+  int n = r["data"]["b"]["n"];
+  JsonDocument r2 = ask((std::string("{\"cmd\":\"panel_state\",\"b\":") + std::to_string(n) + "}").c_str(), "panel_state");
+  CHECK(r2["data"]["b"]["q"].as<JsonArray>().size() == 0);
+}
+
+static void panel_reset_acks_first() {
+  sim::boot(); sim::step(500);
+  CHECK(ask(R"({"cmd":"panel_reset","item":"bogus"})", "panel_reset")["ok"] == false);
+  JsonDocument r = ask(R"({"cmd":"panel_reset","item":"char"})", "panel_reset");
+  CHECK(r["ok"] == true);                           // ack was written (before the restart)
+  CHECK(ESP.restarted);
+}
+
 static const struct { const char* name; void (*fn)(); } SCENARIOS[] = {
   {"boot_idle", boot_idle}, {"busy_heartbeat", busy_heartbeat}, {"mode_cycle", mode_cycle},
   {"menu_rot180", menu_rot180}, {"menu_rot0", menu_rot0}, {"settings_rotation", settings_rotation},
@@ -273,6 +390,9 @@ static const struct { const char* name; void (*fn)(); } SCENARIOS[] = {
   {"battery_hysteresis", battery_hysteresis}, {"battery_usb_clears", battery_usb_clears},
   {"battery_busy_dim", battery_busy_dim}, {"battery_screen_off_stays_off", battery_screen_off_stays_off},
   {"battery_curve", battery_curve}, {"battery_glyph_screens", battery_glyph_screens},
+  {"panel_escape", panel_escape}, {"panel_state", panel_state}, {"panel_not_connected", panel_not_connected},
+  {"panel_btn", panel_btn}, {"panel_set", panel_set}, {"panel_decide", panel_decide},
+  {"panel_beeps", panel_beeps}, {"panel_reset_acks_first", panel_reset_acks_first},
 };
 
 int main(int argc, char** argv) {

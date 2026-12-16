@@ -80,6 +80,8 @@ static void _matrixify(char* s) {
   }
 }
 
+bool panelCommand(JsonDocument& doc);   // panel.h; replies on Serial only, never marks the link live
+
 static void _applyJson(const char* line, TamaState* out) {
 #ifdef BRIDGE_DEBUG
   // -DBRIDGE_DEBUG (platformio.ini) echoes every incoming heartbeat — BLE
@@ -88,6 +90,7 @@ static void _applyJson(const char* line, TamaState* out) {
 #endif
   JsonDocument doc;
   if (deserializeJson(doc, line)) return;
+  if (panelCommand(doc)) return;
   if (xferCommand(doc)) { _lastLiveMs = millis(); return; }
 
   // Bridge sends {"time":[epoch_sec, tz_offset_sec]}; gmtime_r on the

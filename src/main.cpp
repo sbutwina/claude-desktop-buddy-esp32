@@ -167,8 +167,9 @@ static inline void wakeForUser() {
 
 bool     responseSent = false;
 
+static void panelNoteBeep(uint16_t f, uint16_t d);   // panel.h
 static void beep(uint16_t freq, uint16_t dur) {
-  if (settings().sound && !napping) hwBeep(freq, dur);
+  if (settings().sound && !napping) { hwBeep(freq, dur); panelNoteBeep(freq, dur); }
 }
 
 // Press-start snapshot, read on justReleased to classify a stationary tap
@@ -1092,24 +1093,31 @@ void drawHUD() {
   }
 }
 
-#ifdef WIFI_SPIKE
-#if __has_include("wifi_spike_creds.h")
-#include "wifi_spike_creds.h"
-#else
-#error "WIFI_SPIKE needs src/wifi_spike_creds.h defining WIFI_SPIKE_SSID and WIFI_SPIKE_PASS (gitignored) - see README Debugging"
-#endif
-#include <WiFi.h>
-#endif
+// Answer the pending permission prompt: KEY (approve), BOOT (deny) and the web
+// panel's panel_decide all land here. Returns seconds-to-respond (0 for deny).
+static uint32_t respondPrompt(bool approve) {
+  char cmd[96];
+  snprintf(cmd, sizeof(cmd), "{\"cmd\":\"permission\",\"id\":\"%s\",\"decision\":\"%s\"}",
+           tama.promptId, approve ? "once" : "deny");
+  sendCmd(cmd);
+  responseSent = true;
+  if (!approve) {
+    statsOnDenial();
+    beep(600, 60);
+    return 0;
+  }
+  uint32_t tookS = (millis() - promptArrivedMs) / 1000;
+  statsOnApproval(tookS);
+  beep(2400, 60);
+  if (tookS < 5) triggerOneShot(P_HEART, 2000);
+  return tookS;
+}
+
+#include "panel.h"
 
 void setup() {
   hwInit();                  // Wire + expander + display + power + input + IMU + RTC + audio
   startBt();                 // BLE stays always-on
-#ifdef WIFI_SPIKE
-  WiFi.persistent(false);    // must precede begin(), else the password lands in NVS
-  WiFi.mode(WIFI_STA);
-  WiFi.setSleep(WIFI_PS_MIN_MODEM);
-  WiFi.begin(WIFI_SPIKE_SSID, WIFI_SPIKE_PASS);
-#endif
   applyBrightness();
   lastInteractMs = millis();
   statsLoad();
@@ -1172,19 +1180,9 @@ static inline void stateLog(bool, bool, bool) {}
 
 void loop() {
   hwInputUpdate();
-  ;
+  panelBtnApply();   // web panel's virtual presses, see panel.h
   t++;
   uint32_t now = millis();
-
-#ifdef WIFI_SPIKE
-  static uint32_t lastWifiSpike = 0;
-  if (now - lastWifiSpike >= 5000) {
-    lastWifiSpike = now;
-    Serial.printf("WIFI st=%d ip=%s rssi=%d heap=%u min=%u\n", (int)WiFi.status(),
-                  WiFi.localIP().toString().c_str(), WiFi.RSSI(),
-                  ESP.getFreeHeap(), ESP.getMinFreeHeap());
-  }
-#endif
 
 #ifdef IMU_DEBUG
   static uint32_t lastImuDebug = 0;
@@ -1359,14 +1357,7 @@ void loop() {
     uint32_t held = millis() - hwBtnB().pressedAt;
     if (!keyLong && !swallowBtnB) {
       if (inPrompt) {
-        char cmd[96];
-        snprintf(cmd, sizeof(cmd), "{\"cmd\":\"permission\",\"id\":\"%s\",\"decision\":\"once\"}", tama.promptId);
-        sendCmd(cmd);
-        responseSent = true;
-        uint32_t tookS = (millis() - promptArrivedMs) / 1000;
-        statsOnApproval(tookS);
-        beep(2400, 60);
-        if (tookS < 5) triggerOneShot(P_HEART, 2000);
+        uint32_t tookS = respondPrompt(true);
         BTNLOG("KEY  tap held=%lu -> APPROVE (%lus)", (unsigned long)held, (unsigned long)tookS);
       } else if (resetOpen) {
         bool up = !pwrIsCursorUp();
@@ -1410,12 +1401,7 @@ void loop() {
     uint32_t held = millis() - hwBtnBoot().pressedAt;
     if (!bootLong && !swallowBtnBoot) {
       if (inPrompt) {
-        char cmd[96];
-        snprintf(cmd, sizeof(cmd), "{\"cmd\":\"permission\",\"id\":\"%s\",\"decision\":\"deny\"}", tama.promptId);
-        sendCmd(cmd);
-        responseSent = true;
-        statsOnDenial();
-        beep(600, 60);
+        respondPrompt(false);
         BTNLOG("BOOT tap held=%lu -> DENY", (unsigned long)held);
       } else if (resetOpen) {
         beep(2400, 30);
