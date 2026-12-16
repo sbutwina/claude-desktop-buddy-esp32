@@ -8,6 +8,7 @@ static void die(const char* what) {
 }
 
 void hwInit() {
+  Serial.setRxBufferSize(2048);  // HWCDC default RX queue is 256 B and drops the rest; restore (~275 B) and heartbeat lines are longer
   Serial.begin(115200);
   delay(500);
   Serial.println("\n=== claude-buddy waveshare boot ===");
