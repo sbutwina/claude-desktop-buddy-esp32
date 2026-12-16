@@ -9,6 +9,7 @@
 #include <Preferences.h>
 #include "hw/battery_curve.h"
 #include <ArduinoJson.h>
+#include <functional>
 
 void panelSelfTest();   // src/panel.h, built with -DPANEL_SELFTEST
 
@@ -388,6 +389,182 @@ static void panel_reset_acks_first() {
   CHECK(ESP.restarted);
 }
 
+
+static void panel_total_wide() {   // bridge total > 255 used to stay 0 (uint8_t)
+  sim::boot();
+  heartbeat(R"({"total":460,"running":2,"waiting":1,"msg":"x"})");
+  JsonDocument r = ask(R"({"cmd":"panel_state"})", "panel_state");
+  CHECK(r["data"]["s"]["tot"] == 460 && r["data"]["s"]["run"] == 2);
+}
+
+static std::string setv(int idx, const char* val) {   // returns "ok"/"no" from the reply
+  std::string c = "{\"cmd\":\"panel_set\",\"idx\":" + std::to_string(idx) + (val ? std::string(",\"val\":") + val : "") + "}";
+  JsonDocument r = ask(c.c_str(), "panel_set");
+  return r["ok"] == true ? "ok" : r["ok"] == false ? "no" : "none";
+}
+static int writes() { return PrefStore::writes; }
+static JsonDocument stateNow() { return ask(R"({"cmd":"panel_state"})", "panel_state"); }
+static JsonDocument bkNow() { return ask(R"({"cmd":"panel_backup"})", "panel_backup"); }   // ["data"] is the backup
+
+static void panel_set_val() {
+  sim::boot(); sim::step(500);
+  int w = writes();
+  CHECK(setv(0, "2") == "ok");  CHECK(stateNow()["data"]["cfg"]["brightness"] == 2);  CHECK(writes() == w);   // live only
+  CHECK(setv(0, "5") == "no");  CHECK(setv(0, "-1") == "no");  CHECK(setv(0, "true") == "no");
+  CHECK(stateNow()["data"]["cfg"]["brightness"] == 2);
+  size_t nb = sim::beeps.size();
+  CHECK(setv(1, "40") == "ok"); CHECK(stateNow()["data"]["cfg"]["volume"] == 40 && writes() == w + 1 && sim::beeps.size() == nb + 1);
+  w = writes();
+  CHECK(setv(1, "40") == "ok"); CHECK(writes() == w);                               // same value: no write
+  CHECK(setv(1, "30") == "no"); CHECK(setv(1, "120") == "no"); CHECK(stateNow()["data"]["cfg"]["volume"] == 40);
+  CHECK(setv(2, "false") == "ok" && writes() == w + 1);
+  CHECK(setv(2, "1") == "no");  CHECK(setv(2, "\"true\"") == "no");
+  CHECK(setv(3, "false") == "ok"); CHECK(setv(4, "false") == "ok"); CHECK(setv(5, "false") == "ok"); CHECK(setv(8, "false") == "ok");
+  JsonObject c = stateNow()["data"]["cfg"];
+  JsonDocument s0 = stateNow(); JsonObject cf = s0["data"]["cfg"];
+  CHECK(cf["sound"] == false && cf["bluetooth"] == false && cf["led"] == false && cf["transcript"] == false && cf["uptime"] == false);
+  CHECK(setv(6, "2") == "ok" && setv(6, "3") == "no");
+  CHECK(setv(9, "270") == "ok" && sim::rotation == 3);
+  CHECK(setv(9, "0") == "ok" && sim::rotation == 0);
+  CHECK(setv(9, "90") == "no" && setv(9, "2") == "no" && sim::rotation == 0);
+  w = writes();
+  CHECK(setv(7, "3") == "ok" && writes() == w + 1);
+  CHECK(setv(7, "3") == "ok" && writes() == w + 1);
+  CHECK(setv(7, "-1") == "no");                    // no GIF installed in the harness
+  CHECK(setv(7, "18") == "no" && setv(7, "-2") == "no");
+  JsonDocument s1 = stateNow(); JsonObject c1 = s1["data"]["cfg"];
+  CHECK(c1["pet"] == 3 && c1["rotation"] == 0 && c1["clock_rot"] == 2);
+  CHECK(setv(10, "1") == "no" && setv(11, "1") == "no" && !resetOpen);
+  CHECK(setv(2, nullptr) == "ok");                                                  // no val: cycles back to true
+  CHECK(stateNow()["data"]["cfg"]["sound"] == true);
+}
+
+static void panel_pets_list() {
+  sim::boot(); sim::step(500);
+  JsonDocument r = ask(R"({"cmd":"panel_state"})", "panel_state");
+  printf("  full state bytes: %zu\n", s_lastReply.size());
+  JsonArray p = r["data"]["pets"];
+  CHECK(p.size() == 18 && !strcmp(p[0] | "", "capybara"));
+  JsonDocument d = ask(R"({"cmd":"panel_state","g":0})", "panel_state");
+  CHECK(d["data"]["pets"].isNull());
+}
+
+static void panel_mute() {
+  sim::boot(); sim::step(500);
+  JsonDocument r = ask(R"({"cmd":"panel_state","b":0})", "panel_state");
+  CHECK(r["data"]["b"]["mute"] == false);
+  r = ask(R"({"cmd":"panel_state","b":0,"mute":true})", "panel_state");
+  CHECK(r["data"]["b"]["mute"] == true);
+  size_t nb = sim::beeps.size(); int n0 = r["data"]["b"]["n"];
+  CHECK(setv(1, "40") == "ok");                     // feedback beep 1800
+  CHECK(sim::beeps.size() == nb);                   // hardware silent
+  r = ask((std::string("{\"cmd\":\"panel_state\",\"b\":") + std::to_string(n0) + ",\"mute\":true}").c_str(), "panel_state");
+  CHECK(r["data"]["b"]["q"].as<JsonArray>().size() == 1 && r["data"]["b"]["q"][0][0] == 1800);   // browser still hears it
+  sim::step(5200);                                  // page "closed": mute lapses
+  CHECK(setv(1, "80") == "ok" && sim::beeps.size() == nb + 1);
+  ask(R"({"cmd":"panel_state","mute":true})", "panel_state");
+  r = ask(R"({"cmd":"panel_state","mute":false})", "panel_state");
+  CHECK(r["data"]["b"]["mute"] == false);
+}
+
+// ---- backup / restore ----------------------------------------------------------------
+static std::string restoreCmd(const std::string& data) { return "{\"cmd\":\"panel_restore\",\"data\":" + data + "}"; }
+static bool restore(const std::string& data) {
+  std::string c = restoreCmd(data);
+  return ask(c.c_str(), "panel_restore")["ok"] == true;
+}
+static std::string dump(JsonVariant v) { std::string o; serializeJson(v, o); return o; }
+
+static void panel_backup_restore() {
+  sim::boot(); sim::step(500);
+  setv(1, "20"); setv(2, "false"); setv(6, "1"); setv(9, "270"); setv(7, "5");
+  // seed stats/names through restore itself (the only writer reachable from the harness)
+  JsonDocument seed = bkNow(); JsonObject d = seed["data"];
+  d["stats"]["appr"] = 42; d["stats"]["deny"] = 7; d["stats"]["tok"] = 123456; d["stats"]["lvl"] = 2; d["stats"]["nap"] = 999;
+  d["stats"]["vel"][0] = 11; d["stats"]["vel"][7] = 88; d["stats"]["vidx"] = 3; d["stats"]["vcnt"] = 8;
+  d["pet"] = "Zed"; d["own"] = "Ann \xE2\x82\xAC";
+  CHECK(restore(dump(d)));
+  JsonDocument bk1 = bkNow();
+  std::string saved = dump(bk1["data"]);
+  printf("  panel_backup line (%zu bytes): %s\n", s_lastReply.size(), s_lastReply.c_str());
+  CHECK(saved.find("\"v\":1") != std::string::npos && saved.find("Zed") != std::string::npos && saved.find("\"tok\":123456") != std::string::npos);
+  // mutate everything
+  setv(1, "100"); setv(2, "true"); setv(6, "0"); setv(9, "0"); setv(7, "9");
+  CHECK(restore("{\"v\":1,\"stats\":{\"nap\":4,\"appr\":1,\"deny\":2,\"vel\":[0,0,0,0,0,0,0,0],\"vidx\":0,\"vcnt\":0,\"lvl\":0,\"tok\":3},"
+                "\"cfg\":{\"sound\":true,\"bt\":true,\"led\":true,\"hud\":true,\"clockRot\":0,\"uptime\":true,\"rot\":0,\"vol\":100},"
+                "\"pet\":\"Other\",\"own\":\"Bob\",\"species\":9}"));
+  CHECK(dump(bkNow()["data"]) != saved);
+  CHECK(restore(saved));
+  CHECK(dump(bkNow()["data"]) == saved);                          // everything is back
+  JsonDocument st = stateNow(); JsonObject c = st["data"]["cfg"];
+  CHECK(c["volume"] == 20 && c["sound"] == false && c["clock_rot"] == 1 && c["rotation"] == 270 && c["pet"] == 5 && sim::rotation == 3);
+  CHECK(!strcmp(st["data"]["dev"]["pet"] | "", "Zed") && st["data"]["pet"]["appr"] == 42);
+  // really in NVS (reboot reads it back)
+  auto& nvs = PrefStore::data()["buddy"];
+  uint8_t sp; memcpy(&sp, nvs["species"].data(), 1);
+  CHECK(sp == 5 && nvs["petname"] == "Zed" && nvs.count("tok") && nvs.count("s_vol"));
+}
+
+static void panel_restore_rejects() {
+  sim::boot(); sim::step(500);
+  setv(1, "20");
+  JsonDocument g0 = bkNow(); std::string good = dump(g0["data"]);
+  auto mutate = [&](const std::function<void(JsonDocument&)>& f) {
+    JsonDocument d; deserializeJson(d, good); f(d); return dump(d);
+  };
+  std::vector<std::pair<const char*, std::string>> bads = {
+    {"version", mutate([](JsonDocument& d){ d["v"] = 2; })},
+    {"no version", mutate([](JsonDocument& d){ d.remove("v"); })},
+    {"missing stat", mutate([](JsonDocument& d){ d["stats"].remove("tok"); })},
+    {"stat type", mutate([](JsonDocument& d){ d["stats"]["appr"] = "x"; })},
+    {"appr range", mutate([](JsonDocument& d){ d["stats"]["appr"] = 70000; })},
+    {"neg", mutate([](JsonDocument& d){ d["stats"]["nap"] = -1; })},
+    {"vel len", mutate([](JsonDocument& d){ d["stats"]["vel"].remove(0); })},
+    {"vel range", mutate([](JsonDocument& d){ d["stats"]["vel"][2] = 65536; })},
+    {"vidx", mutate([](JsonDocument& d){ d["stats"]["vidx"] = 8; })},
+    {"vcnt", mutate([](JsonDocument& d){ d["stats"]["vcnt"] = 9; })},
+    {"lvl", mutate([](JsonDocument& d){ d["stats"]["lvl"] = 256; })},
+    {"bool type", mutate([](JsonDocument& d){ d["cfg"]["sound"] = 1; })},
+    {"vol", mutate([](JsonDocument& d){ d["cfg"]["vol"] = 101; })},
+    {"rot", mutate([](JsonDocument& d){ d["cfg"]["rot"] = 90; })},
+    {"clockRot", mutate([](JsonDocument& d){ d["cfg"]["clockRot"] = 3; })},
+    {"pet too long", mutate([](JsonDocument& d){ d["pet"] = "123456789012345678901234"; })},
+    {"owner too long", mutate([](JsonDocument& d){ d["own"] = "12345678901234567890123456789012"; })},
+    {"pet type", mutate([](JsonDocument& d){ d["pet"] = 5; })},
+    {"species range", mutate([](JsonDocument& d){ d["species"] = 99; })},
+    {"species gif", mutate([](JsonDocument& d){ d["species"] = -1; })},   // no GIF installed (last-checked field)
+    {"no cfg", mutate([](JsonDocument& d){ d.remove("cfg"); })},
+  };
+  // Make live state differ from the good backup so any stray write would be visible.
+  setv(1, "100");
+  JsonDocument before = bkNow(); std::string beforeS = dump(before["data"]);
+  auto snap = PrefStore::data(); int w = writes();
+  for (auto& b : bads) {
+    bool ok = restore(b.second);
+    if (ok || writes() != w || PrefStore::data() != snap || dump(bkNow()["data"]) != beforeS) {
+      printf("  FAIL bad case: %s\n", b.first); fails++; }
+  }
+  CHECK(ask(R"({"cmd":"panel_restore"})", "panel_restore")["ok"] == false);
+  CHECK(ask(R"({"cmd":"panel_restore","data":5})", "panel_restore")["ok"] == false);
+  CHECK(writes() == w);
+  CHECK(restore(good));                                // and the good one still works
+  CHECK(stateNow()["data"]["cfg"]["volume"] == 20);
+}
+
+static void panel_backup_fits() {
+  sim::boot(); sim::step(500);
+  std::string mx = "{\"v\":1,\"stats\":{\"nap\":4294967295,\"appr\":65535,\"deny\":65535,"
+      "\"vel\":[65535,65535,65535,65535,65535,65535,65535,65535],\"vidx\":7,\"vcnt\":8,\"lvl\":255,\"tok\":4294967295},"
+      "\"cfg\":{\"sound\":false,\"bt\":false,\"led\":false,\"hud\":false,\"clockRot\":2,\"uptime\":false,\"rot\":270,\"vol\":100},"
+      "\"pet\":\"abcdefghijklmnopqrstuvw\",\"own\":\"abcdefghijklmnopqrstuvwxyz01234\",\"species\":17}";
+  CHECK(restore(mx));                                  // arrives through the real _LineBuf<1024>
+  std::string bk = dump(bkNow()["data"]);
+  CHECK(bk == mx);                                     // device re-emits exactly what it was given
+  std::string cmd = restoreCmd(bk);
+  printf("  maximal restore command: %zu bytes (line buffer 1023)\n", cmd.size());
+  CHECK(cmd.size() < 600);
+}
+
 static const struct { const char* name; void (*fn)(); } SCENARIOS[] = {
   {"boot_idle", boot_idle}, {"busy_heartbeat", busy_heartbeat}, {"mode_cycle", mode_cycle},
   {"menu_rot180", menu_rot180}, {"menu_rot0", menu_rot0}, {"settings_rotation", settings_rotation},
@@ -402,6 +579,9 @@ static const struct { const char* name; void (*fn)(); } SCENARIOS[] = {
   {"panel_escape", panel_escape}, {"panel_state", panel_state}, {"panel_not_connected", panel_not_connected},
   {"panel_btn", panel_btn}, {"panel_pwr_hold_refused", panel_pwr_hold_refused}, {"panel_set", panel_set}, {"panel_decide", panel_decide},
   {"panel_beeps", panel_beeps}, {"panel_reset_acks_first", panel_reset_acks_first},
+  {"panel_total_wide", panel_total_wide}, {"panel_set_val", panel_set_val}, {"panel_pets_list", panel_pets_list},
+  {"panel_mute", panel_mute}, {"panel_backup_restore", panel_backup_restore}, {"panel_restore_rejects", panel_restore_rejects},
+  {"panel_backup_fits", panel_backup_fits},
 };
 
 int main(int argc, char** argv) {

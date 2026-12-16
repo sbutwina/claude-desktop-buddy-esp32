@@ -134,6 +134,8 @@ const char* buddySpeciesName() {
 
 uint8_t buddySpeciesCount() { return N_SPECIES; }
 
+const char* buddySpeciesNameAt(uint8_t idx) { return idx < N_SPECIES ? SPECIES_TABLE[idx]->name : ""; }
+
 uint8_t buddySpeciesIdx() { return currentSpeciesIdx; }
 
 void buddyNextSpecies() {

@@ -102,6 +102,16 @@ static void nextPet() {
   if (buddyMode) buddyInvalidate();
 }
 
+// Direct pet selection for the web panel: v = species index, or -1 = installed GIF.
+static int  petVal() { return buddyMode ? (int)buddySpeciesIdx() : -1; }
+static bool petValid(int v) { return v == -1 ? gifAvailable : (v >= 0 && v < (int)buddySpeciesCount()); }
+static void setPet(int v) {
+  if (v < 0) { buddyMode = false; speciesIdxSave(SPECIES_GIF); }
+  else { buddyMode = true; buddySetSpeciesIdx((uint8_t)v); speciesIdxSave((uint8_t)v); }
+  characterInvalidate();
+  if (buddyMode) buddyInvalidate();
+}
+
 static void prevPet() {
   uint8_t n = buddySpeciesCount();
   if (!buddyMode) {                          // GIF → last species
@@ -168,8 +178,9 @@ static inline void wakeForUser() {
 bool     responseSent = false;
 
 static void panelNoteBeep(uint16_t f, uint16_t d);   // panel.h
+static bool panelMuted();                             // panel.h: browser asked the device to stay silent
 static void beep(uint16_t freq, uint16_t dur) {
-  if (settings().sound && !napping) { hwBeep(freq, dur); panelNoteBeep(freq, dur); }
+  if (settings().sound && !napping) { if (!panelMuted()) hwBeep(freq, dur); panelNoteBeep(freq, dur); }
 }
 
 // Press-start snapshot, read on justReleased to classify a stationary tap
@@ -293,6 +304,44 @@ static void applySetting(uint8_t idx) {
     case 11: settingsOpen = false; characterInvalidate(); return;
   }
   settingsSave();
+}
+
+// Set settings row idx (0..9) to an explicit value; same side effects as
+// applySetting, one persist call, no write if unchanged. Bool rows take 0/1.
+// Domains: see REFERENCE.md panel_set. Returns false (nothing touched) if out of range.
+static bool applySettingVal(uint8_t idx, int v) {
+  Settings& s = settings();
+  bool* b = idx == 2 ? &s.sound : idx == 3 ? &s.bt : idx == 4 ? &s.led : idx == 5 ? &s.hud : idx == 8 ? &s.showUptime : nullptr;
+  if (b) {
+    if (v != 0 && v != 1) return false;
+    if (*b != (v == 1)) { *b = (v == 1); settingsSave(); }
+    return true;
+  }
+  switch (idx) {
+    case 0:
+      if (v < 0 || v > 4) return false;
+      if (brightLevel != v) { brightLevel = (uint8_t)v; applyBrightness(); }
+      return true;
+    case 1:
+      if (v < 0 || v > 100 || v % 20) return false;
+      if (s.volume != v) { s.volume = (uint8_t)v; hwAudioSetVolume(s.volume); beep(1800, 40); settingsSave(); }
+      return true;
+    case 6:
+      if (v < 0 || v > 2) return false;
+      if (s.clockRot != v) { s.clockRot = (uint8_t)v; settingsSave(); }
+      return true;
+    case 7:
+      if (!petValid(v)) return false;
+      if (petVal() != v) setPet(v);
+      return true;
+    case 9: {
+      uint8_t r = v == 0 ? 0 : v == 180 ? 2 : v == 270 ? 3 : 0xFF;
+      if (r == 0xFF) return false;
+      if (s.rotation != r) { s.rotation = r; hwDisplaySetRotation(r); settingsSave(); }
+      return true;
+    }
+  }
+  return false;
 }
 
 // Tap-twice confirm: first tap arms (label flips to "really?"), second

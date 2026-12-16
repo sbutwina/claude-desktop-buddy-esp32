@@ -49,6 +49,13 @@ static PanelBeep s_beeps[8];
 static uint32_t  s_beepSeq = 0;
 static void panelNoteBeep(uint16_t f, uint16_t d) { s_beeps[s_beepSeq++ & 7] = { f, d }; }
 
+// "Mute device": a panel_state with mute:true silences hwBeep for 5 s (the page
+// re-sends it every poll). It lapses by itself so a closed page can't leave the
+// device silent. Beeps are still recorded in the ring for the browser to play.
+static bool     s_muteOn = false;
+static uint32_t s_muteAt = 0;
+static bool panelMuted() { return s_muteOn && (uint32_t)(millis() - s_muteAt) < 5000; }
+
 // ---- d. Virtual buttons --------------------------------------------------------
 // Applied right after hwInputUpdate() each loop(), by overwriting the HwBtn the
 // UI consumers read. Tap = press on one iteration, release on the next. Hold =
@@ -80,7 +87,7 @@ static void panelBtnApply() {
 }
 
 // ---- c. State JSON -------------------------------------------------------------
-static char   s_state[2560];
+static char   s_state[3072];   // +512: pets list on full state
 static size_t s_sn;
 static bool   s_sovf;
 
@@ -157,13 +164,18 @@ static void panelBuildState(int reqG, bool haveB, uint32_t reqB) {
   sapp("\",\"gif\":%s}", gifAvailable ? "true" : "false");
 
   // One key per settingsItems[] value row (0..9), same values drawSettings shows.
-  uint8_t petTotal = buddySpeciesCount() + (gifAvailable ? 1 : 0);
   sapp(",\"cfg\":{\"brightness\":%u,\"volume\":%u,\"sound\":%s,\"bluetooth\":%s,\"led\":%s,\"transcript\":%s,"
-       "\"clock_rot\":%u,\"ascii_pet\":%u,\"uptime\":%s,\"rotation\":%u}",
+       "\"clock_rot\":%u,\"pet\":%d,\"uptime\":%s,\"rotation\":%u}",
        brightLevel, cs.volume, cs.sound ? "true" : "false", cs.bt ? "true" : "false",
        cs.led ? "true" : "false", cs.hud ? "true" : "false", cs.clockRot,
-       buddyMode ? buddySpeciesIdx() + 1 : petTotal, cs.showUptime ? "true" : "false",
+       petVal(), cs.showUptime ? "true" : "false",
        cs.rotation == 0 ? 0 : cs.rotation == 2 ? 180 : 270);
+
+  if (reqG < 0) {   // full state only: species names for the page's dropdown
+    sapp(",\"pets\":[");
+    for (uint8_t i = 0; i < buddySpeciesCount(); i++) { sapp("%s\"", i ? "," : ""); sesc(buddySpeciesNameAt(i)); sapp("\""); }
+    sapp("]");
+  }
 
   uint8_t sel = resetOpen ? resetSel : settingsOpen ? settingsSel : menuSel;
   sapp(",\"ui\":{\"mode\":%u,\"pg\":%u,\"menu\":%d,\"set\":%d,\"rst\":%d,\"sel\":%u,\"off\":%d,\"nap\":%d,\"pk\":%d}",
@@ -172,11 +184,75 @@ static void panelBuildState(int reqG, bool haveB, uint32_t reqB) {
   uint32_t n = 0;
   if (haveB && reqB <= s_beepSeq) n = s_beepSeq - reqB;
   if (n > 8) n = 8;
-  sapp(",\"b\":{\"n\":%lu,\"q\":[", (unsigned long)s_beepSeq);
+  sapp(",\"b\":{\"n\":%lu,\"mute\":%s,\"q\":[", (unsigned long)s_beepSeq, panelMuted() ? "true" : "false");
   for (uint32_t i = s_beepSeq - n; i != s_beepSeq; i++)
     sapp("%s[%u,%u]", i == s_beepSeq - n ? "" : ",", s_beeps[i & 7].f, s_beeps[i & 7].d);
   sapp("]},\"x\":{\"a\":%d,\"d\":%lu,\"t\":%lu}}", xferActive(),
        (unsigned long)xferProgress(), (unsigned long)xferTotal());
+}
+
+// ---- e. Backup / restore ------------------------------------------------------
+// Shape (v:1): {"v":1,"stats":{nap,appr,deny,vel[8],vidx,vcnt,lvl,tok},
+//  "cfg":{sound,bt,led,hud,clockRot,uptime,rot(0|180|270),vol},"pet":"..","own":"..","species":n|-1}
+// Brightness is not persisted on this device, so it is not part of a backup.
+static char   s_bk[640];
+static size_t s_bn;
+static bool   s_bovf;
+static void bapp(const char* fmt, ...) {
+  if (s_bovf) return;
+  va_list a; va_start(a, fmt);
+  int k = vsnprintf(s_bk + s_bn, sizeof(s_bk) - s_bn, fmt, a);
+  va_end(a);
+  if (k < 0 || (size_t)k >= sizeof(s_bk) - s_bn) s_bovf = true; else s_bn += (size_t)k;
+}
+static void besc(const char* s) { if (!s_bovf) s_bn += jsonEsc(s_bk + s_bn, sizeof(s_bk) - s_bn, s); }
+
+static void panelBuildBackup() {
+  s_bn = 0; s_bovf = false;
+  const Stats& st = _stats; Settings& cs = settings();
+  bapp("{\"v\":1,\"stats\":{\"nap\":%lu,\"appr\":%u,\"deny\":%u,\"vel\":[",
+       (unsigned long)st.napSeconds, st.approvals, st.denials);
+  for (int i = 0; i < 8; i++) bapp("%s%u", i ? "," : "", st.velocity[i]);
+  bapp("],\"vidx\":%u,\"vcnt\":%u,\"lvl\":%u,\"tok\":%lu},", st.velIdx, st.velCount, st.level, (unsigned long)st.tokens);
+  bapp("\"cfg\":{\"sound\":%s,\"bt\":%s,\"led\":%s,\"hud\":%s,\"clockRot\":%u,\"uptime\":%s,\"rot\":%u,\"vol\":%u},\"pet\":\"",
+       cs.sound ? "true" : "false", cs.bt ? "true" : "false", cs.led ? "true" : "false", cs.hud ? "true" : "false",
+       cs.clockRot, cs.showUptime ? "true" : "false", cs.rotation == 0 ? 0 : cs.rotation == 2 ? 180 : 270, cs.volume);
+  besc(petName()); bapp("\",\"own\":\""); besc(ownerName());
+  bapp("\",\"species\":%d}", petVal());
+}
+
+static bool bkU(JsonVariantConst v, uint32_t mx) { return v.is<uint32_t>() && v.as<uint32_t>() <= mx; }
+static bool bkS(JsonVariantConst v, size_t cap) { return v.is<const char*>() && strlen(v.as<const char*>()) < cap; }
+
+// Checks EVERYTHING; the caller writes nothing unless this returns true.
+static bool panelRestoreValid(JsonVariantConst d) {
+  if (!d.is<JsonObjectConst>() || !d["v"].is<int>() || d["v"].as<int>() != 1) return false;
+  JsonVariantConst s = d["stats"], c = d["cfg"], vel = s["vel"];
+  if (!bkU(s["nap"], 0xFFFFFFFFu) || !bkU(s["appr"], 65535) || !bkU(s["deny"], 65535) || !bkU(s["vidx"], 7)
+      || !bkU(s["vcnt"], 8) || !bkU(s["lvl"], 255) || !bkU(s["tok"], 0xFFFFFFFFu)) return false;
+  if (!vel.is<JsonArrayConst>() || vel.size() != 8) return false;
+  for (int i = 0; i < 8; i++) if (!bkU(vel[i], 65535)) return false;
+  if (!c["sound"].is<bool>() || !c["bt"].is<bool>() || !c["led"].is<bool>() || !c["hud"].is<bool>()
+      || !c["uptime"].is<bool>() || !bkU(c["clockRot"], 2) || !bkU(c["vol"], 100)) return false;
+  if (!c["rot"].is<int>() || (c["rot"].as<int>() != 0 && c["rot"].as<int>() != 180 && c["rot"].as<int>() != 270)) return false;
+  if (!bkS(d["pet"], sizeof(_petName)) || !bkS(d["own"], sizeof(_ownerName))) return false;
+  return d["species"].is<int>() && petValid(d["species"].as<int>());
+}
+
+static void panelRestoreApply(JsonVariantConst d) {
+  JsonVariantConst s = d["stats"], c = d["cfg"];
+  _stats.napSeconds = s["nap"]; _stats.approvals = s["appr"]; _stats.denials = s["deny"];
+  for (int i = 0; i < 8; i++) _stats.velocity[i] = s["vel"][i];
+  _stats.velIdx = s["vidx"]; _stats.velCount = s["vcnt"]; _stats.level = s["lvl"]; _stats.tokens = s["tok"];
+  _dirty = true; statsSave();
+  Settings& cs = settings();
+  cs.sound = c["sound"]; cs.bt = c["bt"]; cs.led = c["led"]; cs.hud = c["hud"]; cs.clockRot = c["clockRot"];
+  cs.showUptime = c["uptime"]; cs.volume = c["vol"];
+  int rot = c["rot"]; cs.rotation = rot == 0 ? 0 : rot == 180 ? 2 : 3;
+  settingsSave();
+  hwAudioSetVolume(cs.volume); hwDisplaySetRotation(cs.rotation);
+  petNameSet(d["pet"]); ownerSet(d["own"]);
+  setPet(d["species"]);   // also persists the species key
 }
 
 // ---- c. Commands ----------------------------------------------------------------
@@ -195,12 +271,30 @@ bool panelCommand(JsonDocument& doc) {
   if (!strcmp(cmd, "panel_state")) {
     int rg = doc["g"].is<int>() ? doc["g"].as<int>() : -1;
     bool haveB = doc["b"].is<uint32_t>();
+    if (doc["mute"].is<bool>()) { s_muteOn = doc["mute"]; s_muteAt = millis(); }
     panelBuildState(rg, haveB, haveB ? doc["b"].as<uint32_t>() : 0);
     if (s_sovf) { panelAck("panel_state", false); return true; }
     Serial.write("{\"ack\":\"panel_state\",\"ok\":true,\"data\":");
     Serial.write(s_state, s_sn);
     Serial.write("}\n");
     Serial.flush();   // HWCDC race (see panelAck)
+    return true;
+  }
+
+  if (!strcmp(cmd, "panel_backup")) {
+    panelBuildBackup();
+    if (s_bovf) { panelAck("panel_backup", false); return true; }
+    Serial.write("{\"ack\":\"panel_backup\",\"ok\":true,\"data\":");
+    Serial.write(s_bk, s_bn);
+    Serial.write("}\n");
+    Serial.flush();
+    return true;
+  }
+
+  if (!strcmp(cmd, "panel_restore")) {
+    bool ok = panelRestoreValid(doc["data"]);
+    if (ok) panelRestoreApply(doc["data"]);
+    panelAck("panel_restore", ok);
     return true;
   }
 
@@ -215,9 +309,16 @@ bool panelCommand(JsonDocument& doc) {
 
   if (!strcmp(cmd, "panel_set")) {
     // Rows 0..9 are plain value rows; 10 opens the reset submenu, 11 is "back".
+    // With "val": set that row directly (bool rows take true/false, others an int;
+    // see applySettingVal). Without: cycle as the on-device row does.
     int idx = doc["idx"] | -1;
     bool ok = idx >= 0 && idx <= 9;
-    if (ok) applySetting((uint8_t)idx);
+    if (ok && !doc["val"].isNull()) {
+      bool isBoolRow = idx == 2 || idx == 3 || idx == 4 || idx == 5 || idx == 8;
+      JsonVariant v = doc["val"];
+      ok = isBoolRow ? v.is<bool>() : (v.is<int>() && !v.is<bool>());
+      if (ok) ok = applySettingVal((uint8_t)idx, isBoolRow ? (int)v.as<bool>() : v.as<int>());
+    } else if (ok) applySetting((uint8_t)idx);
     panelAck("panel_set", ok);
     return true;
   }

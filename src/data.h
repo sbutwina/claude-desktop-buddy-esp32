@@ -6,7 +6,7 @@
 #include "xfer.h"
 
 struct TamaState {
-  uint8_t  sessionsTotal;
+  uint16_t sessionsTotal;
   uint8_t  sessionsRunning;
   uint8_t  sessionsWaiting;
   bool     recentlyCompleted;
