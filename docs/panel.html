@@ -33,6 +33,9 @@
   #prompt .tool { font-family:"Silkscreen",ui-monospace,monospace; font-size:22px; }
   #prompt .hint { background:var(--screen); color:#eee; padding:8px; border-radius:6px; margin:8px 0; white-space:pre-wrap; word-break:break-all; max-height:160px; overflow:auto; }
   #prompt button { font-size:18px; padding:10px 28px; }
+  #waitbar { display:none; background:var(--screen); color:#eee; border:3px dashed var(--ink-dim); position:sticky; top:0; z-index:9; }
+  #waitbar.on { display:block; }
+  #waitbar b { font-family:"Silkscreen",ui-monospace,monospace; }
   #lines { background:var(--screen); color:#bbb; padding:8px; border-radius:6px; max-height:220px; overflow:auto; }
   #lines div { white-space:pre; } #lines div:last-child { color:#fff; background:#ffffff14; }
   .dots span { display:inline-block; width:12px; height:12px; border-radius:50%; margin-right:4px; vertical-align:middle; }
@@ -254,6 +257,7 @@
 </head>
 <body>
 <div id="alert" class="sr" aria-live="assertive" role="alert"></div>
+<div id="alert2" class="sr" aria-live="polite" role="status"></div>
 <div class="tabs" role="tablist" aria-label="Page view">
   <button role="tab" id="tab-panel" aria-controls="panelview" aria-selected="true" title="Live control panel for the device over USB.">Panel<span id="tab-flag"></span></button>
   <button role="tab" id="tab-manual" aria-controls="manualview" aria-selected="false" tabindex="-1" title="The field manual: controls, menus, moods and the chirp table.">Manual</button>
@@ -272,6 +276,7 @@
     <div class="row"><button class="ok" id="p-ok" title="Allow this one request, same as +/KEY tap on the device.">Approve</button><button class="no" id="p-no" title="Refuse this request, same as BOOT tap on the device.">Deny</button>
       <span class="dim">waiting <b id="p-w">0</b>s</span></div>
   </section>
+  <section id="waitbar" title="Claude asked a question or is waiting on you. The desktop app sends no question text or id, so it cannot be answered from this page; answer it on your computer."><b>Claude is waiting for your answer on your computer</b><span id="w-n"></span><div class="dim" id="w-msg"></div></section>
   <section class="data"><h2>Buddy</h2><dl class="kv" id="buddy"><dt id="sess-dt" title="One dot per Claude session: green running, amber waiting for your approval, grey just finished (fades after about 20 s).">Sessions</dt><dd class="dots" id="dots"></dd></dl></section>
   <section class="data"><h2>Transcript</h2><div id="lines" title="Recent Claude activity lines, oldest to newest."></div></section>
   <section class="data"><h2>Stats</h2><dl class="kv" id="stats"></dl><div style="margin-top:6px"><span class="dim" title="Seconds you took to answer each of the last 8 approval prompts; the line rises with slower answers.">Approval speed </span><span id="spark" title="Seconds you took to answer each of the last 8 approval prompts; the line rises with slower answers."></span></div></section>
@@ -543,7 +548,7 @@ function decideCmd(shown, decision, now) { // the command to send for a click, o
 (function () {
   var $ = function (id) { return document.getElementById(id); };
   var port, reader, writer, buf = '', conn = false;
-  var pets = null, petsKey = '', pendingRestore = null, shown = null, opening = false, lastReply = 0, baseTitle = document.title;
+  var pets = null, petsKey = '', pendingRestore = null, shown = null, opening = false, waitEp = false, lastReply = 0, baseTitle = document.title;
   var cues = null, cuesKey = '', editIdx = -1, draft = null;
   var lastG = -1, lastB = -1, baseline = false, inflight = 0, st = null, promptAt = 0, actionUntil = 0, pollT = 0, tickT = 0;
 
@@ -672,7 +677,7 @@ function decideCmd(shown, decision, now) { // the command to send for a click, o
     var p = port; port = reader = writer = null;
     if (p) p.close().catch(function () {});
     $('status').textContent = why; $('connect').textContent = 'Connect';
-    $('prompt').classList.remove('on'); shown = null; document.title = baseTitle; $('alert').textContent = ''; $('age').textContent = ''; flagTab(false);
+    $('prompt').classList.remove('on'); shown = null; waitEp = false; $('waitbar').classList.remove('on'); $('alert2').textContent = ''; document.title = baseTitle; $('alert').textContent = ''; $('age').textContent = ''; flagTab(false);
     cues = null; renderCues();
     ROWS.forEach(function (r) { r.busy = null; clearTimeout(r.ctl && r.ctl._t); });
     applyState();
@@ -852,8 +857,13 @@ function decideCmd(shown, decision, now) { // the command to send for a click, o
       pr.classList.add('on'); set($('p-tool'), d.p.tool); set($('p-hint'), d.p.hint);
       if (shown !== was) $('alert').textContent = 'Approval needed: ' + d.p.tool + '. ' + d.p.hint;   // once per new prompt
     } else { pr.classList.remove('on'); $('alert').textContent = ''; }
-    document.title = (d.p && !d.p.sent ? '⚠ Approve? — ' : '') + baseTitle;
-    flagTab(!!(d.p && !d.p.sent));
+    var wt = !d.p && s.wait > 0;   // a question/wait with no prompt object: nothing to answer here
+    $('waitbar').classList.toggle('on', wt); set($('w-n'), wt && s.wait > 1 ? ' (' + s.wait + ' sessions)' : ''); set($('w-msg'), wt ? (s.msg || '') : '');
+    if (wt && !waitEp) $('alert2').textContent = 'Claude is waiting for your answer on your computer' + (s.msg ? ': ' + s.msg : '');   // once per episode
+    if (!wt) $('alert2').textContent = '';
+    waitEp = wt;
+    document.title = (d.p && !d.p.sent ? '⚠ Approve? — ' : wt ? '⏳ Waiting — ' : '') + baseTitle;
+    flagTab(!!(d.p && !d.p.sent), wt);
 
     kv($('stats'), [['mood', pips(p.mood, 4, '♥', '♡'), 'Driven by how fast you answer approvals (median of the last 8), dragged down if you deny more than a third.'],
       ['fed', pips(p.fed, 10, '●', '○'), 'Progress to the next level: one pip per 5K output tokens.'],
@@ -914,8 +924,8 @@ function decideCmd(shown, decision, now) { // the command to send for a click, o
 
   // ---- tabs: Panel | Manual (#panel / #manual); the serial link and polling keep running while Manual is shown ----
   var TABS = ['panel', 'manual'];
-  function flagTab(on) {   // an approval waits in the hidden Panel view: say so on its tab
-    $('tab-panel').classList.toggle('attn', on); set($('tab-flag'), on ? ' (approval needed)' : '');
+  function flagTab(on, wait) {   // an approval (or a softer wait) is in the hidden Panel view: say so on its tab
+    $('tab-panel').classList.toggle('attn', on); set($('tab-flag'), on ? ' (approval needed)' : wait ? ' (waiting)' : '');
   }
   function showTab(name, focus, quiet) {
     if (TABS.indexOf(name) < 0) name = 'panel';
