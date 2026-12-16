@@ -321,6 +321,25 @@ wakes itself). Use it for: taps that don't wake the screen, a wake tap that
 still gives a heart reaction (look for a second `down` right after the first
 `up`), or taps that never register.
 
+### `-DBATT_FAKE` — fake low battery
+
+Replaces the battery reading with a looping voltage script, 15 s per step, and
+pretends USB is unplugged, so the low-battery warning can be checked without
+draining the cell. Auto-off is disabled while it runs. Expect, per loop:
+
+| Step | mV | Percent | Warning |
+| --- | --- | --- | --- |
+| 1–2 | 4000, 3800 | ~80, ~40 | none |
+| 3 | 3720 | ~17 | LOW: yellow glyph, one chirp |
+| 4 | 3680 | ~9 | CRITICAL: red glyph, second chirp, stats saved |
+| 5 | 3700 | ~12 | stays CRITICAL |
+| 6 | 3715 | ~16 | eases to LOW, no chirp |
+| 7 | 3745 | ~23 | stays LOW |
+| 8 | 3770 | ~30 | clears |
+
+Serial shows `BATT fake step` and `BATT warn` lines. The Info DEVICE page shows
+the faked voltage and percent. Debug only — never leave it on.
+
 ## Host UI tests (no device)
 
 `test/native/` runs the real `src/main.cpp` UI on your Mac against fake
