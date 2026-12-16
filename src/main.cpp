@@ -772,7 +772,8 @@ void drawInfo() {
       uint32_t up = millis() / 1000;
       ln("  session  %luh %02lum", up / 3600, (up / 60) % 60);
     }
-    ln("  heap     %uKB", ESP.getFreeHeap() / 1024);
+    ln("  heap     %uK min %uK", ESP.getFreeHeap() / 1024, ESP.getMinFreeHeap() / 1024);
+    ln("  psram    %uK", ESP.getFreePsram() / 1024);
     ln("  bright   %u/4", brightLevel);
     ln("  bt       %s", settings().bt ? (dataBtActive() ? "linked" : "on") : "off");
     ln("  temp     %dC", (int)hwBattery().tempC);
@@ -1091,9 +1092,24 @@ void drawHUD() {
   }
 }
 
+#ifdef WIFI_SPIKE
+#if __has_include("wifi_spike_creds.h")
+#include "wifi_spike_creds.h"
+#else
+#error "WIFI_SPIKE needs src/wifi_spike_creds.h defining WIFI_SPIKE_SSID and WIFI_SPIKE_PASS (gitignored) - see README Debugging"
+#endif
+#include <WiFi.h>
+#endif
+
 void setup() {
   hwInit();                  // Wire + expander + display + power + input + IMU + RTC + audio
   startBt();                 // BLE stays always-on
+#ifdef WIFI_SPIKE
+  WiFi.persistent(false);    // must precede begin(), else the password lands in NVS
+  WiFi.mode(WIFI_STA);
+  WiFi.setSleep(WIFI_PS_MIN_MODEM);
+  WiFi.begin(WIFI_SPIKE_SSID, WIFI_SPIKE_PASS);
+#endif
   applyBrightness();
   lastInteractMs = millis();
   statsLoad();
@@ -1159,6 +1175,16 @@ void loop() {
   ;
   t++;
   uint32_t now = millis();
+
+#ifdef WIFI_SPIKE
+  static uint32_t lastWifiSpike = 0;
+  if (now - lastWifiSpike >= 5000) {
+    lastWifiSpike = now;
+    Serial.printf("WIFI st=%d ip=%s rssi=%d heap=%u min=%u\n", (int)WiFi.status(),
+                  WiFi.localIP().toString().c_str(), WiFi.RSSI(),
+                  ESP.getFreeHeap(), ESP.getMinFreeHeap());
+  }
+#endif
 
 #ifdef IMU_DEBUG
   static uint32_t lastImuDebug = 0;

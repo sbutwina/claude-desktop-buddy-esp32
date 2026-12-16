@@ -6,3 +6,4 @@ data/
 docs/superpowers/
 test/native/build/
 test/native/out/
+src/wifi_spike_creds.h

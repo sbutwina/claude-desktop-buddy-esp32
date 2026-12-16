@@ -308,6 +308,21 @@ wakes itself). Use it for: taps that don't wake the screen, a wake tap that
 still gives a heart reaction (look for a second `down` right after the first
 `up`), or taps that never register.
 
+### `-DWIFI_SPIKE` — WiFi + BLE coexistence spike
+
+Throwaway experiment: joins WiFi as a station (no server, no UI) and prints
+one `WIFI` line every 5 s with status, IP, RSSI, free heap and minimum free
+heap, so you can confirm BLE still works and see the heap cost. Create the
+gitignored `src/wifi_spike_creds.h` first (the build fails with an `#error`
+otherwise):
+
+```cpp
+#define WIFI_SPIKE_SSID "your-network"
+#define WIFI_SPIKE_PASS "your-password"
+```
+
+Credentials are never written to NVS (`WiFi.persistent(false)`).
+
 ## Host UI tests (no device)
 
 `test/native/` runs the real `src/main.cpp` UI on your Mac against fake

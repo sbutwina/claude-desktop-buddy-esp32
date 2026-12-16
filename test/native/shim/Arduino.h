@@ -59,6 +59,8 @@ inline SerialShim Serial;
 struct EspShim {
   bool restarted = false;
   uint32_t getFreeHeap() { return 200 * 1024; }
+  uint32_t getMinFreeHeap() { return 150 * 1024; }
+  uint32_t getFreePsram() { return 7000 * 1024; }
   void restart() { restarted = true; }
 };
 inline EspShim ESP;
