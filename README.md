@@ -222,6 +222,14 @@ clipping each other.
 "Session finished" fires whenever the running-session count *decreases*,
 even with other sessions still active — not only when the last one ends.
 
+## Web panel (USB)
+
+Open `docs/panel.html` in Chrome or Edge on desktop (double-click is fine), press **Connect** and pick the
+device's USB port. The page mirrors the screen, answers approval prompts, plays the device's chirps, changes
+settings and sends virtual button presses over Web Serial (`panel_*` commands, see `REFERENCE.md`). It reconnects
+to a previously granted port on load. The serial port is exclusive: close `pio device monitor`, the flash tools and
+any USB-connected desktop bridge first.
+
 ## Debugging
 
 Optional Serial tracers live in the `[env]` `build_flags` block of
