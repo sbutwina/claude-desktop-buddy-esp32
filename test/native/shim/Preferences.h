@@ -6,6 +6,7 @@
 #include <stdint.h>
 
 struct PrefStore {
+  static inline int writes = 0;   // every write-mode begin() = one flash commit: lets tests assert 'no flash write'
   static std::map<std::string, std::map<std::string, std::string>>& data() {
     static std::map<std::string, std::map<std::string, std::string>> d;
     return d;
@@ -25,7 +26,7 @@ class Preferences {
     return sizeof(T);
   }
  public:
-  bool begin(const char* ns, bool = false) { ns_ = ns; return true; }
+  bool begin(const char* ns, bool ro = false) { ns_ = ns; if (!ro) PrefStore::writes++; return true; }
   void end() {}
   bool clear() { PrefStore::data()[ns_].clear(); return true; }
   bool getBool(const char* k, bool d = false) { return get<bool>(k, d); }

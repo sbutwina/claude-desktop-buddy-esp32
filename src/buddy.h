@@ -18,6 +18,7 @@ void buddySetPeek(bool peek);
 uint8_t buddySpeciesIdx();
 uint8_t buddySpeciesCount();
 const char* buddySpeciesName();
+const char* buddySpeciesNameAt(uint8_t idx);   // "" if out of range
 
 // Per-species state function: takes the global tickCount and renders
 // the buddy + any overlays for the current state into the shared sprite.

@@ -9,7 +9,7 @@ LIB=${LIBDEPS:-../../.pio/libdeps/waveshare-esp32s3-touch-amoled-2-16}
 GFX="$LIB/GFX Library for Arduino/src"
 [ -d "$GFX" ] || { echo "missing $GFX"; echo "run: pio pkg install -e waveshare-esp32s3-touch-amoled-2-16"; exit 2; }
 CXX=${CXX:-c++}
-FLAGS=(-std=c++17 -O1 -w -DU8G2_USE_LARGE_FONTS -DBOARD_WAVESHARE_ESP32S3_TOUCH_AMOLED_2_16
+FLAGS=(-std=c++17 -O1 -w -DU8G2_USE_LARGE_FONTS -DBOARD_WAVESHARE_ESP32S3_TOUCH_AMOLED_2_16 -DPANEL_SELFTEST
        -Ishim -I../../src -I"$GFX" -I"$LIB/ArduinoJson/src")
 mkdir -p build out
 

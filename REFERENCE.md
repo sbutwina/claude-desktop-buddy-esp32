@@ -156,6 +156,92 @@ populate the Hardware Buddy window's stats panel:
 
 You can omit fields you don't have. `bat.mA` negative means charging.
 
+## USB panel commands (`panel_*`, USB-only reply)
+
+Used by the browser Web Serial control panel. Same newline-terminated JSON
+stream as USB mode; replies are written to the USB serial port ONLY, never over
+BLE. These commands do not count as a bridge heartbeat, so polling never makes
+the device report "connected". There is no auth: physical USB access is the
+trust boundary.
+
+| Command | Payload | Effect | Reply |
+|---|---|---|---|
+| `panel_state` | `g` (last `g` seen), `b` (last `b.n` seen), `mute`: bool, all optional. Without `g` the reply also carries `pets` | snapshot of device state | `{"ack":"panel_state","ok":true,"data":{...}}` |
+| `panel_btn` | `btn`: `"pwr"`\|`"key"`\|`"boot"`, `hold`: bool | one virtual button press (tap, or hold past the long-press threshold); `ok:false` on a bad `btn`, if a press is still in flight, for `pwr` with `hold:true` (a PWR hold powers the device off; refused remotely), or for `key`/`boot` while a prompt is pending (those answer the prompt on the device; remotely use `panel_decide`, which checks the prompt id) | `{"ack":"panel_btn","ok":<bool>}` |
+| `panel_set` | `idx` 0..9 (settings row), optional `val` | without `val`: same as selecting that settings row (cycles). With `val`: sets the row to that value (table below), with the row's usual side effects and one flash write, none if unchanged; `ok:false` (nothing written) for the reset/back rows, out of range, or a wrong-typed `val` | `{"ack":"panel_set","ok":<bool>}` |
+| `panel_backup` | none | all persisted stats + settings + names + species | `{"ack":"panel_backup","ok":true,"data":{...}}` |
+| `panel_restore` | `data`: a backup object | validates every field first; any failure = `ok:false` and nothing written. Otherwise writes stats/settings/names/species, applies volume/rotation/species live | `{"ack":"panel_restore","ok":<bool>}` |
+| `panel_cue` | `i` 0..7, and either `t`: `[[freqHz,durMs],...]` (1..3 tones) or `reset`:true | sets cue `i` (or restores its compiled-in default) and saves the whole cue table as one NVS blob write; `ok:false` (nothing written) for a bad `i`, 0 or >3 tones, or a tone outside 100..6000 Hz / 10..1000 ms | `{"ack":"panel_cue","ok":<bool>}` |
+| `panel_decide` | `id`, `decision`: `"once"`\|`"deny"` | answers the pending prompt only if `id` equals the current prompt id and it is unanswered | `{"ack":"panel_decide","ok":<bool>}` |
+| `panel_reset` | `item`: `"char"`\|`"factory"` | delete character / factory reset, then restart (no on-device confirm; the page confirms) | `{"ack":"panel_reset","ok":<bool>}` sent before the restart |
+
+`panel_set` `val` domains:
+
+| idx | row | `val` |
+|---|---|---|
+| 0 | brightness | 0..4 (live only; brightness is not persisted) |
+| 1 | volume | 0, 20, 40, 60, 80, 100 (plays the feedback beep) |
+| 2, 3, 4, 5, 8 | sound, bluetooth, led, transcript, uptime | `true`/`false` (JSON bool only) |
+| 6 | clock rotation | 0 auto, 1 portrait, 2 landscape |
+| 7 | pet | species index `0..pets.length-1`, or `-1` = installed GIF (only if one is installed) |
+| 9 | rotation | 0, 180, 270 (degrees) |
+
+Sound cues: the eight cues are `approve`, `deny`, `menu / nav`, `needs attention`,
+`busy started`, `session finished`, `celebrate`, `low battery` (index 0..7 in that order).
+Each plays its tones back to back through the normal beep path (sound/nap gating, mute and
+`b.q` all apply). Limits come from the 16 kHz codec: 8 kHz would be a silent sine, so
+frequency tops out at 6000 Hz. Other beeps (volume feedback, reset, select, long-press,
+power-off, pet tap, passkey, un-mute) are fixed. A full `panel_state` (request without `g`)
+adds `"cues":[{"n":"approve","t":[[2400,60]],"def":true},...]` in that order; `def` is true when
+the cue equals its default. Delta polls omit it.
+
+`mute:true` on `panel_state` silences the device speaker for 5 s from that
+request (the page repeats it each poll; it lapses on its own). Beeps are still
+queued in `b.q` for the browser; `mute:false` cancels at once. `b.mute` reports
+the current state.
+
+`panel_backup` `data` (`v` = 1; `rot` in degrees; `species` = index or -1 for GIF;
+brightness and `lastSessionSeconds` are not included). The full restore command
+is under 1000 bytes in the worst case (all eight cues at three maximal tones), inside the
+1023-byte USB line buffer. `cues` is optional on restore (older backups): absent leaves the
+cues untouched; present must be 8 valid cues or the whole restore is rejected:
+
+```json
+{"v":1,"stats":{"nap":999,"appr":42,"deny":7,"vel":[11,0,0,0,0,0,0,88],"vidx":3,"vcnt":8,"lvl":2,"tok":123456},
+ "cfg":{"sound":false,"bt":true,"led":true,"hud":true,"clockRot":1,"uptime":true,"rot":270,"vol":20},
+ "pet":"Zed","own":"Ann","species":5,
+ "cues":[[[2400,60]],[[600,60]],[[1800,30]],[[1200,80]],[[1000,40]],[[400,95],[480,35]],[[2000,100]],[[1500,70]]]}
+```
+
+Restore limits: `appr`/`deny`/`vel[i]` 0..65535, `vidx` 0..7, `vcnt` 0..8, `lvl` 0..255,
+`nap`/`tok` uint32, `vol` 0..100, `clockRot` 0..2, `rot` 0/180/270, `pet` at most 23
+and `own` at most 31 bytes, `species` valid (`-1` only with a GIF installed).
+
+An unrecognised `panel_*` command is answered `{"ack":"panel_unknown","ok":false}`.
+
+`panel_state` `data` (strings are JSON-escaped; `p` is absent when no prompt is
+pending; `lines` is absent when `g` equals the request `g`):
+
+```json
+{"st":{"a":"busy","b":"busy","dots":["run","wait"]},
+ "s":{"tot":3,"run":1,"wait":1,"done":false,"tok":31200,"age":2,"conn":true,"via":"bt","msg":"..."},
+ "p":{"id":"req_abc","tool":"Bash","hint":"rm -rf /tmp/foo","w":12,"sent":false},
+ "g":47,"lines":["newest","..."],
+ "pet":{"lv":3,"tok":184502,"appr":18,"deny":2,"nap":3600,"mood":3,"fed":7,"en":4,"vel":[0,0,0,0,0,0,0,0]},
+ "dev":{"pct":82,"mV":4050,"mA":-120,"usb":true,"chg":false,"heap":178432,"hmin":151200,"psram":7000000,
+        "up":12345,"br":4,"tC":31,"ble":"enc","bt":"Claude-1A2B","mac":"AA:BB:CC:DD:EE:FF",
+        "pet":"Buddy","own":"Scott","spec":"capybara","gif":true},
+ "cfg":{"brightness":4,"volume":60,"sound":true,"bluetooth":true,"led":true,"transcript":true,
+        "clock_rot":0,"pet":1,"uptime":true,"rotation":180},
+ "pets":["capybara","duck","..."],
+ "ui":{"mode":0,"pg":0,"menu":0,"set":0,"rst":0,"sel":0,"off":0,"nap":0,"pk":0},
+ "b":{"n":12,"mute":false,"q":[[400,95],[480,35]]},
+ "x":{"a":0,"d":0,"t":0}}
+```
+
+`cfg.pet` is the species index (-1 = GIF); `pets` (species names in index order) is sent only when the request has no `g`. `s.tot` is 16-bit. `b.n` is a running beep counter and `b.q` the (up to 8) beeps newer than the
+request `b`; a muted device queues none. `ui.mode` is 0 home, 1 pet, 2 info.
+
 ## Folder push
 
 The Hardware Buddy window has a drop target. Dropping a folder there streams

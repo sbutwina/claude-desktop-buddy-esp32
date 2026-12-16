@@ -102,6 +102,16 @@ static void nextPet() {
   if (buddyMode) buddyInvalidate();
 }
 
+// Direct pet selection for the web panel: v = species index, or -1 = installed GIF.
+static int  petVal() { return buddyMode ? (int)buddySpeciesIdx() : -1; }
+static bool petValid(int v) { return v == -1 ? gifAvailable : (v >= 0 && v < (int)buddySpeciesCount()); }
+static void setPet(int v) {
+  if (v < 0) { buddyMode = false; speciesIdxSave(SPECIES_GIF); }
+  else { buddyMode = true; buddySetSpeciesIdx((uint8_t)v); speciesIdxSave((uint8_t)v); }
+  characterInvalidate();
+  if (buddyMode) buddyInvalidate();
+}
+
 static void prevPet() {
   uint8_t n = buddySpeciesCount();
   if (!buddyMode) {                          // GIF → last species
@@ -167,8 +177,14 @@ static inline void wakeForUser() {
 
 bool     responseSent = false;
 
+static void panelNoteBeep(uint16_t f, uint16_t d);   // panel.h
+static bool panelMuted();                             // panel.h: browser asked the device to stay silent
 static void beep(uint16_t freq, uint16_t dur) {
-  if (settings().sound && !napping) hwBeep(freq, dur);
+  if (settings().sound && !napping) { if (!panelMuted()) hwBeep(freq, dur); panelNoteBeep(freq, dur); }
+}
+
+static void playCue(CueId id) {
+  for (const Tone& t : _cues[id].t) if (t.f) beep(t.f, t.d);
 }
 
 // Press-start snapshot, read on justReleased to classify a stationary tap
@@ -292,6 +308,44 @@ static void applySetting(uint8_t idx) {
     case 11: settingsOpen = false; characterInvalidate(); return;
   }
   settingsSave();
+}
+
+// Set settings row idx (0..9) to an explicit value; same side effects as
+// applySetting, one persist call, no write if unchanged. Bool rows take 0/1.
+// Domains: see REFERENCE.md panel_set. Returns false (nothing touched) if out of range.
+static bool applySettingVal(uint8_t idx, int v) {
+  Settings& s = settings();
+  bool* b = idx == 2 ? &s.sound : idx == 3 ? &s.bt : idx == 4 ? &s.led : idx == 5 ? &s.hud : idx == 8 ? &s.showUptime : nullptr;
+  if (b) {
+    if (v != 0 && v != 1) return false;
+    if (*b != (v == 1)) { *b = (v == 1); settingsSave(); }
+    return true;
+  }
+  switch (idx) {
+    case 0:
+      if (v < 0 || v > 4) return false;
+      if (brightLevel != v) { brightLevel = (uint8_t)v; applyBrightness(); }
+      return true;
+    case 1:
+      if (v < 0 || v > 100 || v % 20) return false;
+      if (s.volume != v) { s.volume = (uint8_t)v; hwAudioSetVolume(s.volume); beep(1800, 40); settingsSave(); }
+      return true;
+    case 6:
+      if (v < 0 || v > 2) return false;
+      if (s.clockRot != v) { s.clockRot = (uint8_t)v; settingsSave(); }
+      return true;
+    case 7:
+      if (!petValid(v)) return false;
+      if (petVal() != v) setPet(v);
+      return true;
+    case 9: {
+      uint8_t r = v == 0 ? 0 : v == 180 ? 2 : v == 270 ? 3 : 0xFF;
+      if (r == 0xFF) return false;
+      if (s.rotation != r) { s.rotation = r; hwDisplaySetRotation(r); settingsSave(); }
+      return true;
+    }
+  }
+  return false;
 }
 
 // Tap-twice confirm: first tap arms (label flips to "really?"), second
@@ -568,7 +622,7 @@ static void batteryCheck(const HwBattery& hb) {
 #ifdef BATT_FAKE
   Serial.printf("[%8lu] BATT warn -> %s\n", (unsigned long)millis(), batWarn == 2 ? "CRITICAL" : "LOW");
 #endif
-  beep(1500, 70);                    // one chirp per worsening
+  playCue(CUE_BATTERY);                    // one chirp per worsening
   if (busyDimmed) wake();            // a deliberately off screen stays off
   if (batWarn == 2) { statsMarkDirty(); statsSave(); }   // before the PMU cuts power
 }
@@ -785,7 +839,8 @@ void drawInfo() {
       uint32_t up = millis() / 1000;
       ln("  session  %luh %02lum", up / 3600, (up / 60) % 60);
     }
-    ln("  heap     %uKB", ESP.getFreeHeap() / 1024);
+    ln("  heap     %uK min %uK", ESP.getFreeHeap() / 1024, ESP.getMinFreeHeap() / 1024);
+    ln("  psram    %uK", ESP.getFreePsram() / 1024);
     ln("  bright   %u/4", brightLevel);
     ln("  bt       %s", settings().bt ? (dataBtActive() ? "linked" : "on") : "off");
     ln("  temp     %dC", (int)hwBattery().tempC);
@@ -1104,6 +1159,28 @@ void drawHUD() {
   }
 }
 
+// Answer the pending permission prompt: KEY (approve), BOOT (deny) and the web
+// panel's panel_decide all land here. Returns seconds-to-respond (0 for deny).
+static uint32_t respondPrompt(bool approve) {
+  char cmd[96];
+  snprintf(cmd, sizeof(cmd), "{\"cmd\":\"permission\",\"id\":\"%s\",\"decision\":\"%s\"}",
+           tama.promptId, approve ? "once" : "deny");
+  sendCmd(cmd);
+  responseSent = true;
+  if (!approve) {
+    statsOnDenial();
+    playCue(CUE_DENY);
+    return 0;
+  }
+  uint32_t tookS = (millis() - promptArrivedMs) / 1000;
+  statsOnApproval(tookS);
+  playCue(CUE_APPROVE);
+  if (tookS < 5) triggerOneShot(P_HEART, 2000);
+  return tookS;
+}
+
+#include "panel.h"
+
 void setup() {
   hwInit();                  // Wire + expander + display + power + input + IMU + RTC + audio
   startBt();                 // BLE stays always-on
@@ -1111,6 +1188,7 @@ void setup() {
   lastInteractMs = millis();
   statsLoad();
   settingsLoad();
+  cuesLoad();
   hwDisplaySetRotation(settings().rotation);
   hwAudioSetVolume(settings().volume);
   petNameLoad();
@@ -1169,7 +1247,7 @@ static inline void stateLog(bool, bool, bool) {}
 
 void loop() {
   hwInputUpdate();
-  ;
+  panelBtnApply();   // web panel's virtual presses, see panel.h
   t++;
   uint32_t now = millis();
 
@@ -1198,8 +1276,7 @@ void loop() {
   {
     static uint8_t prevSessionsRunning = 0;
     if (tama.sessionsRunning < prevSessionsRunning) {
-      beep(400, 95);
-      beep(480, 35);
+      playCue(CUE_FINISHED);
       if (busyDimmed) wake();
     }
     prevSessionsRunning = tama.sessionsRunning;
@@ -1216,8 +1293,8 @@ void loop() {
   {
     static PersonaState prevBaseState = P_SLEEP;
     if (baseState != prevBaseState) {
-      if (baseState == P_BUSY)           beep(1000, 40);
-      else if (baseState == P_CELEBRATE) beep(2000, 100);
+      if (baseState == P_BUSY)           playCue(CUE_BUSY);
+      else if (baseState == P_CELEBRATE) playCue(CUE_CELEBRATE);
       if ((baseState == P_ATTENTION || baseState == P_CELEBRATE) && busyDimmed) wake();
       prevBaseState = baseState;
     }
@@ -1252,7 +1329,7 @@ void loop() {
     if (tama.promptId[0]) {
       promptArrivedMs = millis();
       wake();
-      beep(1200, 80);   // alert chirp
+      playCue(CUE_ATTENTION);
       // Jump to the approval screen no matter what was open — drawApproval
       // only runs from drawHUD which only runs in DISP_NORMAL.
       displayMode = DISP_NORMAL;
@@ -1298,16 +1375,16 @@ void loop() {
     if (!pwrLong) {
       bool up = pwrIsCursorUp();
       if (resetOpen) {
-        beep(1800, 30);
+        playCue(CUE_NAV);
         resetSel = (resetSel + (up ? RESET_N - 1 : 1)) % RESET_N;
         resetConfirmIdx = 0xFF;
         BTNLOG("PWR  tap held=%lu -> reset cursor %s (%u)", (unsigned long)held, up ? "up" : "down", resetSel);
       } else if (settingsOpen) {
-        beep(1800, 30);
+        playCue(CUE_NAV);
         settingsSel = (settingsSel + (up ? SETTINGS_N - 1 : 1)) % SETTINGS_N;
         BTNLOG("PWR  tap held=%lu -> settings cursor %s (%u)", (unsigned long)held, up ? "up" : "down", settingsSel);
       } else if (menuOpen) {
-        beep(1800, 30);
+        playCue(CUE_NAV);
         menuSel = (menuSel + (up ? MENU_N - 1 : 1)) % MENU_N;
         BTNLOG("PWR  tap held=%lu -> menu cursor %s (%u)", (unsigned long)held, up ? "up" : "down", menuSel);
       } else if (inPrompt) {
@@ -1346,33 +1423,26 @@ void loop() {
     uint32_t held = millis() - hwBtnB().pressedAt;
     if (!keyLong && !swallowBtnB) {
       if (inPrompt) {
-        char cmd[96];
-        snprintf(cmd, sizeof(cmd), "{\"cmd\":\"permission\",\"id\":\"%s\",\"decision\":\"once\"}", tama.promptId);
-        sendCmd(cmd);
-        responseSent = true;
-        uint32_t tookS = (millis() - promptArrivedMs) / 1000;
-        statsOnApproval(tookS);
-        beep(2400, 60);
-        if (tookS < 5) triggerOneShot(P_HEART, 2000);
+        uint32_t tookS = respondPrompt(true);
         BTNLOG("KEY  tap held=%lu -> APPROVE (%lus)", (unsigned long)held, (unsigned long)tookS);
       } else if (resetOpen) {
         bool up = !pwrIsCursorUp();
-        beep(1800, 30);
+        playCue(CUE_NAV);
         resetSel = (resetSel + (up ? RESET_N - 1 : 1)) % RESET_N;
         resetConfirmIdx = 0xFF;
         BTNLOG("KEY  tap held=%lu -> reset cursor %s (%u)", (unsigned long)held, up ? "up" : "down", resetSel);
       } else if (settingsOpen) {
         bool up = !pwrIsCursorUp();
-        beep(1800, 30);
+        playCue(CUE_NAV);
         settingsSel = (settingsSel + (up ? SETTINGS_N - 1 : 1)) % SETTINGS_N;
         BTNLOG("KEY  tap held=%lu -> settings cursor %s (%u)", (unsigned long)held, up ? "up" : "down", settingsSel);
       } else if (menuOpen) {
         bool up = !pwrIsCursorUp();
-        beep(1800, 30);
+        playCue(CUE_NAV);
         menuSel = (menuSel + (up ? MENU_N - 1 : 1)) % MENU_N;
         BTNLOG("KEY  tap held=%lu -> menu cursor %s (%u)", (unsigned long)held, up ? "up" : "down", menuSel);
       } else {
-        beep(1800, 30);
+        playCue(CUE_NAV);
         displayMode = (displayMode == DISP_PET) ? DISP_NORMAL : DISP_PET;
         applyDisplayMode();
         BTNLOG("KEY  tap held=%lu -> mode %s", (unsigned long)held,
@@ -1397,12 +1467,7 @@ void loop() {
     uint32_t held = millis() - hwBtnBoot().pressedAt;
     if (!bootLong && !swallowBtnBoot) {
       if (inPrompt) {
-        char cmd[96];
-        snprintf(cmd, sizeof(cmd), "{\"cmd\":\"permission\",\"id\":\"%s\",\"decision\":\"deny\"}", tama.promptId);
-        sendCmd(cmd);
-        responseSent = true;
-        statsOnDenial();
-        beep(600, 60);
+        respondPrompt(false);
         BTNLOG("BOOT tap held=%lu -> DENY", (unsigned long)held);
       } else if (resetOpen) {
         beep(2400, 30);

@@ -1,0 +1,1021 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Desktop Buddy — Panel &amp; Manual</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Silkscreen:wght@400;700&family=DM+Mono:ital,wght@0,400;0,500;1,400&display=swap" rel="stylesheet">
+<style>
+  :root { --paper:#f3eddf; --paper-2:#ebe3d0; --ink:#221f1a; --ink-dim:#6b6458; --m5:#ff6b35;
+          --screen:#0e0e0e; --ok:#2e9e5b; --no:#d13b3b; --hi:#ffe9a8; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  html,body { background:#c9c0ac; }
+  body { font-family:"DM Mono",ui-monospace,Menlo,Consolas,monospace; color:var(--ink); padding:20px 12px; font-size:13px; }
+  .sheet { max-width:860px; margin:0 auto; background:var(--paper); border:2px solid var(--ink); border-radius:14px; box-shadow:0 18px 50px -20px #0006; overflow:clip; }
+  #panelview header { display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; padding:18px 24px; border-bottom:2px dashed var(--ink-dim); }
+  #panelview h1 { font-family:"Silkscreen",ui-monospace,monospace; font-size:28px; letter-spacing:1px; text-shadow:3px 3px 0 var(--m5); }
+  #panelview h2 { font-family:"Silkscreen",ui-monospace,monospace; font-size:14px; letter-spacing:1px; margin-bottom:8px; border-bottom:2px solid var(--ink); padding-bottom:3px; }
+  #panelview section { padding:14px 24px; border-bottom:1px dashed var(--ink-dim); }
+  #msg { padding:10px 24px; background:var(--hi); border-bottom:2px solid var(--ink); display:none; }
+  #msg.on { display:block; }
+  button { font:inherit; color:var(--ink); background:var(--paper-2); border:2px solid var(--ink); border-radius:6px; padding:5px 12px; cursor:pointer; box-shadow:2px 2px 0 var(--ink); }
+  button:active:not(:disabled) { transform:translate(2px,2px); box-shadow:none; }
+  button:disabled { opacity:.4; cursor:not-allowed; }
+  button.ok { background:var(--ok); color:#fff; } button.no { background:var(--no); color:#fff; }
+  .row { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+  .kv { display:grid; grid-template-columns:max-content 1fr; gap:3px 14px; }
+  .kv dt { color:var(--ink-dim); }
+  .dim { color:var(--ink-dim); }
+  #prompt { display:none; background:var(--hi); border:3px solid var(--m5); position:sticky; top:0; z-index:10; box-shadow:0 6px 14px -6px #0008; }
+  #prompt.on { display:block; }
+  #prompt .tool { font-family:"Silkscreen",ui-monospace,monospace; font-size:22px; }
+  #prompt .hint { background:var(--screen); color:#eee; padding:8px; border-radius:6px; margin:8px 0; white-space:pre-wrap; word-break:break-all; max-height:160px; overflow:auto; }
+  #prompt button { font-size:18px; padding:10px 28px; }
+  #waitbar { display:none; background:var(--screen); color:#eee; border:3px dashed var(--ink-dim); position:sticky; top:0; z-index:9; }
+  #waitbar.on { display:block; }
+  #waitbar b { font-family:"Silkscreen",ui-monospace,monospace; }
+  #lines { background:var(--screen); color:#bbb; padding:8px; border-radius:6px; max-height:220px; overflow:auto; }
+  #lines div { white-space:pre; } #lines div:last-child { color:#fff; background:#ffffff14; }
+  .dots span { display:inline-block; width:12px; height:12px; border-radius:50%; margin-right:4px; vertical-align:middle; }
+  .dots .run { background:var(--ok); } .dots .wait { background:#e8a317; } .dots .exp { background:#999; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(190px,1fr)); gap:8px; }
+  details.danger { border:2px solid var(--no); border-radius:6px; padding:8px; margin-top:12px; }
+  details.danger summary { color:var(--no); cursor:pointer; }
+  .cfgrow { display:flex; flex-direction:column; gap:3px; }
+  .cfgrow label { color:var(--ink-dim); }
+  select { font:inherit; color:var(--ink); background:var(--paper-2) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M0 0h10L5 6z' fill='%23221f1a'/%3E%3C/svg%3E") no-repeat right 10px center; border:2px solid var(--ink); border-radius:6px; padding:5px 30px 5px 12px; cursor:pointer; box-shadow:2px 2px 0 var(--ink); appearance:none; -webkit-appearance:none; }
+  select:focus-visible, button:focus-visible, input[type=file]:focus-visible, input[type=range]:focus-visible, input[type=number]:focus-visible, input[type=text]:focus-visible { outline:3px solid var(--m5); outline-offset:2px; }
+  input[type=file] { font:inherit; color:var(--ink); }
+  input[type=file]::file-selector-button { font:inherit; color:var(--ink); background:var(--paper-2); border:2px solid var(--ink); border-radius:6px; padding:5px 12px; margin-right:8px; cursor:pointer; box-shadow:2px 2px 0 var(--ink); }
+  input[type=range] { accent-color:var(--m5); cursor:pointer; }
+  input[type=text], input[type=number] { font:inherit; padding:4px 6px; border:2px solid var(--ink); border-radius:6px; background:#fff; }
+  input[type=number] { width:80px; }
+  .cue { display:flex; flex-wrap:wrap; gap:6px 10px; align-items:center; padding:5px 0; border-bottom:1px dashed var(--ink-dim); }
+  .cue .nm { min-width:150px; } .cue .tn { flex:1; min-width:140px; color:var(--ink-dim); }
+  .cue-ed { flex-basis:100%; background:var(--paper-2); border:2px solid var(--ink); border-radius:6px; padding:8px; display:flex; flex-direction:column; gap:8px; }
+  .cue-ed .tone { display:flex; flex-wrap:wrap; gap:6px 10px; align-items:center; }
+  select:disabled, input[type=text]:disabled, input[type=number]:disabled { opacity:.4; cursor:not-allowed; }
+  body:not(.conn) .data { opacity:.45; }
+  body:not(.conn) .data h2::after { content:" - not connected"; font-size:11px; color:var(--ink-dim); }
+  #age.stale { color:var(--no); font-weight:bold; }
+  .sr { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
+  #rwarn { display:none; color:var(--no); }
+
+  [hidden] { display:none !important; }
+  .tabs { display:flex; gap:6px; max-width:860px; margin:0 auto 10px; }
+  body.mview .tabs { max-width:1080px; }
+  .tabs button { font-family:"Silkscreen",ui-monospace,monospace; letter-spacing:1px; }
+  .tabs button[aria-selected=true] { background:var(--m5); }
+  .tabs button.attn { background:var(--no); color:#fff; }
+  svg { background:var(--screen); border-radius:4px; vertical-align:middle; }
+/* ---- Manual tab: every rule scoped under #manualview ---- */
+#manualview .msheet {width: min(1080px, 100%);
+    background: var(--paper);
+    border: 2px solid var(--ink);
+    border-radius: 14px;
+    box-shadow: 0 1px 0 #fff8 inset, 0 18px 50px -20px #0006, 0 4px 12px -6px #0005;
+    position: relative;
+    overflow: hidden;
+    animation: rise .6s cubic-bezier(.2,.7,.2,1) both;}
+@keyframes rise{ from { opacity:0; transform: translateY(12px) } }
+#manualview .msheet::before {content:""; position:absolute; inset:0; pointer-events:none; opacity:.5;
+    background-image:
+      radial-gradient(#0000 60%, #00000008 100%),
+      url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix type='saturate' values='0'/></filter><rect width='100%25' height='100%25' filter='url(%23n)' opacity='.06'/></svg>");}
+#manualview .msheet::after {content:""; position:absolute; right:-40px; top:-40px; width:280px; height:280px;
+    background: radial-gradient(circle at 30% 30%, var(--m5) 18%, #0000 19%) 0 0/11px 11px;
+    opacity:.12; transform: rotate(12deg); pointer-events:none;}
+#manualview header {display:flex; align-items:flex-end; justify-content:space-between; gap:24px;
+    padding: 26px 32px 18px;
+    border-bottom: 2px dashed var(--ink-dim);
+    position: relative;}
+#manualview .mast h1 {font-family: "Silkscreen", monospace;
+    font-size: clamp(30px, 4.4vw, 52px);
+    line-height: .92; letter-spacing: 1px;
+    text-shadow: 3px 3px 0 var(--m5);}
+#manualview .mast .sub {font-size: 12px; letter-spacing: 3px; text-transform: uppercase;
+    color: var(--ink-dim); margin-top: 6px;}
+#manualview .stamp {font-family: "Silkscreen", monospace; font-size: 11px; text-align:right;
+    border: 2px solid var(--ink); padding: 8px 12px 6px; border-radius: 6px;
+    background: var(--hi); transform: rotate(2deg);
+    box-shadow: 2px 2px 0 var(--ink);}
+#manualview .stamp b {color: var(--m5); font-size: 14px;}
+#manualview main {display: grid;
+    grid-template-columns: 420px 1fr;
+    gap: 0;}
+#manualview .col {padding: 26px 32px 8px; position: relative;}
+#manualview .col + .col {border-left: 2px dashed var(--ink-dim);}
+#manualview h2 {font-family: "Silkscreen", monospace;
+    font-size: 15px; letter-spacing: 1px;
+    margin-bottom: 14px;
+    display:flex; align-items:center; gap:10px;}
+#manualview h2::before {content:""; width:10px; height:10px; background:var(--m5);
+    box-shadow: 2px 2px 0 var(--ink);}
+#manualview .rig {position: relative; height: 360px;}
+#manualview .stick {position:absolute; left:50%; top:50%; transform:translate(-50%,-50%);
+    width: 200px; height: 200px;
+    background: linear-gradient(160deg,#ff8a52 0%,var(--m5) 55%,#e8531f 100%);
+    border: 3px solid var(--ink); border-radius: 22px;
+    box-shadow: 0 10px 24px -10px #c0440088, inset 0 2px 0 #ffffff40, inset 0 -4px 0 #00000020;
+    animation: bob 5s ease-in-out infinite;}
+@keyframes bob{ 50% { transform:translate(-50%,-51.5%) rotate(.6deg) } }
+#manualview .lcd {position:absolute; inset:9px;
+    background: var(--screen); border-radius: 16px;
+    border: 2px solid #000;
+    box-shadow: inset 0 0 12px #000;
+    display:grid; place-items:center;
+    overflow:hidden;}
+#manualview .face {font-family:"Silkscreen",monospace; color:#cfe8cf; font-size:18px; text-align:center; line-height:1.4;}
+#manualview .face .zz {color:#5e7a5e; font-size:10px; display:block; animation: zz 2.4s ease-in-out infinite;}
+@keyframes zz{ 50% { transform: translate(2px,-3px); opacity:.5 } }
+#manualview .btn-top {position:absolute; top:-6px; transform:translateX(-50%);
+    width:13px; height:13px; border-radius:50%;
+    background: linear-gradient(#ff9a63,var(--m5) 55%,#e0511e);
+    border:2px solid var(--ink);
+    box-shadow: inset 0 1px 0 #ffffff55, inset 0 -2px 0 #00000035;}
+#manualview .btn-key {left:60px;}
+#manualview .btn-pwr {left:100px;}
+#manualview .btn-boot {left:140px;}
+#manualview .usb {position:absolute; left:50%; bottom:-7px; transform:translateX(-50%);
+    width:34px; height:9px; background:#333; border:2px solid var(--ink); border-radius:0 0 4px 4px;}
+#manualview .pinv {position:absolute; top:14px; transform:translateX(-50%);
+    display:flex; flex-direction:column; align-items:center; gap:5px;
+    font-family:"Silkscreen",monospace; font-size:11px; text-align:center;
+    white-space:nowrap;}
+#manualview .pinv .tag {background:var(--ink); color:var(--paper); padding:2px 8px 4px; border-radius:4px;}
+#manualview .pinv .tag.ok {background:var(--m5); color:var(--ink);}
+#manualview .pinv .tag.no {background:var(--no);}
+#manualview .pinv .tag.dim {background:var(--ink-dim);}
+#manualview .pinv .wire {width:2px; background:var(--ink); flex:none;}
+#manualview .pinv .dot {width:7px; height:7px; border-radius:50%; background:var(--ink); flex:none;}
+#manualview .pinv small {font-family:"DM Mono",monospace; color:var(--ink-dim); font-size:10px; display:block; margin-top:3px;}
+#manualview .p-key {left:128px;}
+#manualview .p-key .wire {height:20px;}
+#manualview .p-pwr {left:178px;}
+#manualview .p-pwr  .wire {height:20px;}
+#manualview .p-boot {left:228px;}
+#manualview .p-boot .wire {height:20px;}
+#manualview .pin {position:absolute; font-family:"Silkscreen",monospace; font-size:11px;
+    display:flex; align-items:center; gap:8px; white-space:nowrap;}
+#manualview .pin .tag {background:var(--ink-dim); color:var(--paper); padding:2px 8px 4px; border-radius:4px;}
+#manualview .pin .wire {height:2px; background:var(--ink); flex:none;}
+#manualview .pin .dot {width:7px; height:7px; border-radius:50%; background:var(--ink); flex:none;}
+#manualview .pin small {font-family:"DM Mono",monospace; color:var(--ink-dim); font-size:10px; display:block; margin-top:4px;}
+#manualview .p-usb {left:198px; top:290px;}
+#manualview .p-usb .wire {width:50px;}
+#manualview .gestures {display:grid; grid-template-columns:1fr 1fr; gap:8px;}
+#manualview .gest {border:1.5px solid var(--ink); border-radius:8px; padding:9px 11px 8px;
+    background:var(--paper-2); font-size:12px; line-height:1.35;
+    box-shadow: 2px 2px 0 var(--ink);}
+#manualview .gest b {font-family:"Silkscreen",monospace; font-size:11px; display:block;}
+#manualview .controls {width:100%; border-collapse:collapse; font-size:12.5px; margin-bottom:20px;}
+#manualview .controls th,
+#manualview .controls td {text-align:left; padding:8px 10px; border-bottom:1.5px solid #00000018;}
+#manualview .controls th {font-family:"Silkscreen",monospace; font-weight:400; font-size:10px;
+    background:var(--ink); color:var(--paper); border-bottom:none;}
+#manualview .controls th:first-child {border-radius:6px 0 0 0;}
+#manualview .controls th:last-child {border-radius:0 6px 0 0;}
+#manualview .controls td:first-child {font-family:"Silkscreen",monospace; font-size:11px; white-space:nowrap;}
+#manualview .controls tr:hover td {background:#00000007;}
+#manualview .key {display:inline-block; min-width:18px; text-align:center;
+    padding:0 7px 2px; border:1.5px solid var(--ink); border-radius:5px;
+    background:var(--paper-2); box-shadow:1.5px 1.5px 0 var(--ink);
+    font-family:"Silkscreen",monospace; font-size:11px;}
+#manualview .key.a {background:var(--m5); color:var(--ink);}
+#manualview .ok {color:var(--ok); font-weight:500;}
+#manualview .no {color:var(--no); font-weight:500;}
+#manualview .dim {color:var(--ink-dim);}
+#manualview .audio-cues tr.play {cursor: pointer;}
+#manualview .audio-cues tr.play:hover td {background: #ff6b3518;}
+#manualview .audio-cues tr.play:active td {background: #ff6b3530;}
+#manualview .audio-cues tr.play td:first-child::before {content: "▸ "; color: var(--m5);}
+#manualview .note {font-size:11.5px; font-style:italic; color:var(--ink-dim);
+    padding:8px 12px; border-left:3px solid var(--m5); background:#ff6b3512;
+    margin-bottom:18px; border-radius:0 6px 6px 0;}
+#manualview .moods {display:grid; grid-template-columns:repeat(7,1fr); gap:6px; margin-bottom:18px;}
+#manualview .mood {border:1.5px solid var(--ink); border-radius:7px; padding:8px 2px 7px;
+    text-align:center; background:var(--paper-2);
+    font-size:9.5px; line-height:1.25; min-width:0;
+    box-shadow:1.5px 1.5px 0 var(--ink);
+    transition: transform .12s;}
+#manualview .mood:hover {transform:translateY(-2px);}
+#manualview .mood .ico {font-family:"Silkscreen",monospace; font-size:13px; display:block; margin-bottom:3px; white-space:nowrap; overflow:hidden;}
+#manualview .mood b {font-family:"Silkscreen",monospace; font-size:9px; display:block; letter-spacing:.5px;}
+#manualview .mood span {color:var(--ink-dim);}
+#manualview .dotviz {display:flex; align-items:center; gap:14px; margin-bottom:8px;
+    border:1.5px solid var(--ink); border-radius:8px; padding:12px 14px;
+    background:var(--screen); box-shadow:2px 2px 0 var(--ink);}
+#manualview .dotviz .row {display:flex; gap:7px;}
+#manualview .dotviz .d {width:9px; height:9px; border-radius:50%;}
+#manualview .dotviz .d.g {background:#3ddc63; box-shadow:0 0 5px 1px #3ddc6399;}
+#manualview .dotviz .d.a {background:#ffcf4d; box-shadow:0 0 5px 1px #ffcf4d99;}
+#manualview .dotviz .d.e {background:#5a5a5a;}
+#manualview .dotviz .legend {font-size:11px; color:#cfcac0; line-height:1.5;}
+#manualview .dotviz .legend b {color:#fff; font-family:"Silkscreen",monospace; font-size:9px;}
+#manualview .pair {display:flex; gap:8px; align-items:stretch;}
+#manualview .step {flex:1; border:1.5px solid var(--ink); border-radius:8px;
+    padding:10px 11px 9px; font-size:11.5px; line-height:1.35;
+    background:var(--paper); position:relative;
+    box-shadow:2px 2px 0 var(--ink);}
+#manualview .step::before {content: attr(data-n);
+    position:absolute; top:-9px; left:-9px;
+    width:22px; height:22px; border-radius:50%;
+    background:var(--m5); border:2px solid var(--ink);
+    font-family:"Silkscreen",monospace; font-size:12px;
+    display:grid; place-items:center; padding-bottom:2px;}
+#manualview .step b {font-family:"Silkscreen",monospace; font-size:10px; display:block; margin-bottom:3px;}
+#manualview .arrow {align-self:center; font-family:"Silkscreen",monospace; color:var(--ink-dim);}
+#manualview footer {border-top:2px dashed var(--ink-dim);
+    padding:16px 32px 18px; margin-top:6px;
+    display:grid; grid-template-columns:420px 1fr; gap:28px; align-items:center;
+    font-size:11px; line-height:1.5;}
+#manualview footer b {font-family:"Silkscreen",monospace; font-size:11px; letter-spacing:.5px;}
+#manualview footer .reset {color:var(--ink-dim);}
+#manualview footer .hack {background:var(--hi); border:1.5px solid var(--ink); border-radius:8px;
+    padding:9px 14px; box-shadow:2px 2px 0 var(--ink);}
+#manualview footer code {font-family:"DM Mono",monospace; font-weight:500;}
+@media (max-width: 920px) {
+#manualview main,
+#manualview footer {grid-template-columns: 1fr;}
+#manualview .col + .col {border-left:none; border-top:2px dashed var(--ink-dim);}
+#manualview .moods {grid-template-columns:repeat(4,1fr);}
+#manualview .stamp {display:none;}
+}
+@media print {
+.tabs, #panelview { display:none !important; }
+#manualview .msheet {box-shadow:none; border-radius:0; width:100%; animation:none;}
+#manualview .stick {animation:none;}
+@page{ margin:10mm; }
+}
+#manualview { font-size:16px; -webkit-font-smoothing:antialiased; }
+#manualview .msheet { margin:0 auto; }
+#manualview .audio-cues tr.play:focus-visible { outline:3px solid var(--m5); outline-offset:-3px; }
+#manualview a { color:inherit; font-weight:500; }
+</style>
+</head>
+<body>
+<div id="alert" class="sr" aria-live="assertive" role="alert"></div>
+<div id="alert2" class="sr" aria-live="polite" role="status"></div>
+<div class="tabs" role="tablist" aria-label="Page view">
+  <button role="tab" id="tab-panel" aria-controls="panelview" aria-selected="true" title="Live control panel for the device over USB.">Panel<span id="tab-flag"></span></button>
+  <button role="tab" id="tab-manual" aria-controls="manualview" aria-selected="false" tabindex="-1" title="The field manual: controls, menus, moods and the chirp table.">Manual</button>
+</div>
+<div id="panelview" role="tabpanel" aria-labelledby="tab-panel">
+<div class="sheet">
+  <header>
+    <h1>BUDDY PANEL</h1>
+    <div class="row"><span id="status" class="dim" title="USB connection to the device.">not connected</span><span id="age" class="dim" title="Time since the last reply from the device; turns red when it is more than 5 s old."></span><button id="connect" title="Pick the device USB port; Disconnect stops the page reconnecting on reload.">Connect</button></div>
+  </header>
+  <div id="msg"></div>
+  <section id="prompt">
+    <h2>Approval needed</h2>
+    <div class="tool" id="p-tool" title="The tool Claude wants to run."></div>
+    <div class="hint" id="p-hint" title="What the tool will do (command or file)."></div>
+    <div class="row"><button class="ok" id="p-ok" title="Allow this one request, same as +/KEY tap on the device.">Approve</button><button class="no" id="p-no" title="Refuse this request, same as BOOT tap on the device.">Deny</button>
+      <span class="dim">waiting <b id="p-w">0</b>s</span></div>
+  </section>
+  <section id="waitbar" title="Claude asked a question or is waiting on you. The desktop app sends no question text or id, so it cannot be answered from this page; answer it on your computer."><b>Claude is waiting for your answer on your computer</b><span id="w-n"></span><div class="dim" id="w-msg"></div></section>
+  <section class="data"><h2>Buddy</h2><dl class="kv" id="buddy"><dt id="sess-dt" title="One dot per Claude session: green running, amber waiting for your approval, grey just finished (fades after about 20 s).">Sessions</dt><dd class="dots" id="dots"></dd></dl></section>
+  <section class="data"><h2>Transcript</h2><div id="lines" title="Recent Claude activity lines, oldest to newest."></div></section>
+  <section class="data"><h2>Stats</h2><dl class="kv" id="stats"></dl><div style="margin-top:6px"><span class="dim" title="Seconds you took to answer each of the last 8 approval prompts; the line rises with slower answers.">Approval speed </span><span id="spark" title="Seconds you took to answer each of the last 8 approval prompts; the line rises with slower answers."></span></div></section>
+  <section class="data"><h2>Device</h2><dl class="kv" id="dev"></dl></section>
+  <section><h2>Sounds</h2>
+    <div id="cues" title="The eight sounds the device makes for its main events. Play previews in this browser only; Edit changes the sound on the device."></div>
+    <label class="row" style="margin-top:8px" title="Play each beep the device makes in this browser too."><input type="checkbox" id="echo"> Live echo</label>
+    <label class="row" style="margin-top:4px" title="Silence the device speaker and play its beeps here only. Needs Live echo; the device un-mutes itself 5 s after you stop or disconnect."><input type="checkbox" id="mute" disabled> Mute device</label>
+    <label class="row" style="margin-top:4px" title="Browser volume for Live echo and the sound board. Browser only; nothing is sent to the device."><input type="range" id="vol" min="0" max="100" step="5" value="100"> Browser volume <b id="volv">100</b>%</label>
+    <p class="dim" title="Whether the device speaker is currently muted by this page.">Device speaker: <b id="mstat">—</b></p></section>
+  <section><h2>Settings</h2><div class="grid" id="cfg"></div>
+    <details class="danger"><summary title="Destructive actions; they run immediately with no on-device confirm.">Danger zone</summary>
+      <p class="dim" style="margin:8px 0">Type the action to enable.</p>
+      <div class="row"><input type="text" id="rc" placeholder="delete character"><button class="no" id="rcb" disabled title="Deletes the installed character GIF pack, then restarts the device.">Delete character</button></div>
+      <div class="row" style="margin-top:8px"><input type="text" id="rf" placeholder="factory reset"><button class="no" id="rfb" disabled title="Erases all stats and settings, then restarts the device.">Factory reset</button></div>
+    </details></section>
+  <section><h2 title="A backup holds your stats, settings, sound cues, names and pet choice (not the character GIF or Bluetooth pairing). It survives reflashing.">Backup &amp; restore</h2>
+    <div class="row"><button id="bk" title="Download stats, settings, sound cues, names and pet choice as a JSON file.">Download backup</button>
+      <input type="file" id="rf-file" title="Choose a backup JSON file to restore from." accept=".json,application/json"></div>
+    <p id="rsum" class="dim" style="margin-top:8px"></p>
+    <div class="row"><button class="no" id="rok" disabled title="Overwrite the device stats and settings with the chosen backup.">Restore this backup</button><span id="rwarn">Restoring overwrites the device's current stats.</span></div>
+    <p id="bkres"></p></section>
+  <section><h2 title="PWR hold is not offered here: it would power the device off.">Remote buttons</h2>
+    <div class="row">
+      <button data-btn="pwr" title="Screen on/off; in menus, moves the cursor up.">PWR tap</button>
+      <button data-btn="key" title="Show/hide the stats page; in menus, cursor down; at a prompt, approve.">KEY tap</button><button data-btn="key" data-hold="1" title="Hold 0.6 s: open the menu; inside a menu, go back one level.">KEY hold</button>
+      <button data-btn="boot" title="Next info page; in menus, select; at a prompt, deny.">BOOT tap</button><button data-btn="boot" data-hold="1" title="Hold 0.6 s: mute or unmute the device.">BOOT hold</button>
+    </div>
+    <p style="margin-top:8px">Screen: <b id="ui">—</b></p>
+</section>
+</div>
+</div>
+<div id="manualview" role="tabpanel" aria-labelledby="tab-manual" hidden>
+<article class="msheet">
+
+  <header>
+    <div class="mast">
+      <h1>DESKTOP BUDDY<br>FIELD MANUAL</h1>
+      <div class="sub">ESP32-S3-Touch-AMOLED-2.16 · keep near desk</div>
+    </div>
+    <div class="stamp">
+      100%<br><b>HACKABLE</b><br>SEE&nbsp;FOOTER&nbsp;↓
+    </div>
+  </header>
+
+  <main>
+    <!-- ─────── LEFT: anatomy ─────── -->
+    <section class="col">
+      <h2>Anatomy</h2>
+
+      <div class="rig">
+        <div class="stick">
+          <div class="lcd">
+            <div class="face">
+              <span class="zz">z Z</span>
+              (&nbsp;-&nbsp;.&nbsp;-&nbsp;)
+            </div>
+          </div>
+          <div class="btn-top btn-key"></div>
+          <div class="btn-top btn-pwr"></div>
+          <div class="btn-top btn-boot"></div>
+          <div class="usb"></div>
+        </div>
+
+        <div class="pinv p-key">
+          <span class="tag ok">KEY</span>
+          <span class="wire"></span><span class="dot"></span>
+        </div>
+        <div class="pinv p-pwr">
+          <span class="tag dim">PWR</span>
+          <span class="wire"></span><span class="dot"></span>
+        </div>
+        <div class="pinv p-boot">
+          <span class="tag no">BOOT</span>
+          <span class="wire"></span><span class="dot"></span>
+        </div>
+        <div class="pin p-usb"><span class="dot"></span><span class="wire"></span>
+          <div><span class="tag">USB-C</span><small>charge · clock · panel</small></div>
+        </div>
+      </div>
+      <p class="note" style="margin-top:6px">
+        All three keys sit in a single row on the <b>top edge</b> of the
+        case — not on the front or sides. No physical LED either; alerts
+        show as a red pill along the top of the on-screen UI instead.
+      </p>
+
+      <h2>Gestures</h2>
+      <div class="gestures">
+        <div class="gest"><b>SHAKE IT</b>Buddy gets dizzy. Purely for your amusement.</div>
+        <div class="gest"><b>FACE-DOWN</b>Naps &amp; refills energy. Flip back up to wake.</div>
+        <div class="gest"><b>ON ITS SIDE</b>While charging on USB, becomes a desk clock.</div>
+        <div class="gest"><b>LEAVE IT</b>Sleeps after 30s (5 min on the clock face); on
+          battery it dims instead while a session is busy, so the last frame stays up.</div>
+        <div class="gest"><b>LOW BATTERY</b>On battery, a glyph top-left turns yellow at 20% and red
+          at 10% (one chirp each; clears when charging). Percent is a typical Li-ion estimate, untested on this cell.</div>
+      </div>
+
+      <h2>Session Dots</h2>
+      <div class="dotviz">
+        <div class="row">
+          <span class="d g"></span><span class="d g"></span>
+          <span class="d a"></span><span class="d e"></span>
+        </div>
+        <div class="legend">
+          <b>GREEN</b> running &nbsp;·&nbsp; <b>AMBER</b> waiting &nbsp;·&nbsp; <b>GREY</b> just finished<br>
+          top-right corner · one dot per active Claude session
+        </div>
+      </div>
+      <p class="note">
+        A dot is a <i>position</i>, not a specific session — the wire protocol
+        only ever sends counts. A finished slot stays grey for 20s before
+        it's reused.
+      </p>
+
+      <h2>Audio Cues</h2>
+      <table class="controls audio-cues" id="mCues">
+        <thead><tr><th>EVENT</th><th>TONE</th></tr></thead>
+        <tbody id="mCueBody"></tbody>
+      </table>
+      <p class="note">Tap a row (or press Enter on it) to hear it in this browser, at the Browser volume set on the Panel tab; it does not play on the device.
+        <span id="mCueNote" class="dim"></span></p>
+      <p class="note">Want a live view of the screen, approvals and settings from your PC? Use the <a href="#panel">Panel</a> tab in Chrome or Edge and connect over USB. There you can change what each sound plays (saved on the device), play chirps in the browser only (mute the device), and back up / restore your stats, settings and sounds as a JSON file.</p>
+    </section>
+
+    <!-- ─────── RIGHT: operation ─────── -->
+    <section class="col">
+      <h2>Controls</h2>
+      <table class="controls">
+        <tr><th>INPUT</th><th>NORMALLY</th><th>ON A PROMPT</th></tr>
+        <tr>
+          <td><span class="key a">KEY</span> tap</td>
+          <td>show/hide stats page</td>
+          <td><span class="ok">✔ APPROVE</span></td>
+        </tr>
+        <tr>
+          <td><span class="key">BOOT</span> tap</td>
+          <td>next info page</td>
+          <td><span class="no">✘ DENY</span></td>
+        </tr>
+        <tr>
+          <td><span class="key">PWR</span> tap</td>
+          <td colspan="2">screen on/off <span class="dim">— never navigates, any screen</span></td>
+        </tr>
+        <tr>
+          <td><span class="key a">KEY</span> hold&nbsp;0.6s</td>
+          <td colspan="2">open menu <span class="dim">(hold again in a menu to go back)</span></td>
+        </tr>
+        <tr>
+          <td><span class="key">BOOT</span> hold&nbsp;0.6s</td>
+          <td colspan="2">mute / unmute</td>
+        </tr>
+        <tr>
+          <td><span class="key">PWR</span> hold&nbsp;1.2s</td>
+          <td colspan="2">power off <span class="dim">(from anywhere, including a prompt)</span></td>
+        </tr>
+        <tr>
+          <td class="dim">in a menu</td>
+          <td colspan="2"><span class="key">PWR</span> cursor up&nbsp;&nbsp;·&nbsp;&nbsp;<span class="key a">KEY</span> cursor down&nbsp;&nbsp;·&nbsp;&nbsp;<span class="key">BOOT</span> select</td>
+        </tr>
+        <tr>
+          <td class="dim">touch</td>
+          <td colspan="2">short tap anywhere → heart reaction <span class="dim">(no swipes)</span> · on a screen that is off or battery-dimmed, a tap only wakes it (that tap is swallowed) · doesn't wake a face-down nap · never approves or denies</td>
+        </tr>
+      </table>
+
+      <p class="note">
+        <b>PWR</b> is power only — it never changes what's on screen, so
+        reaching for it in the dark can't lose your place. Approve within
+        <b>5&nbsp;seconds</b> and your buddy throws hearts at you; every
+        <b>50K&nbsp;tokens</b> it levels up with confetti.
+      </p>
+
+      <h2>Settings Menu</h2>
+      <table class="controls">
+        <tr><th>ITEM</th><th>VALUES</th><th>NOTES</th></tr>
+        <tr><td>brightness</td><td>0–4</td><td class="dim">screen brightness level</td></tr>
+        <tr><td>volume</td><td>0/20/40/60/80/100</td><td class="dim">hardware codec volume</td></tr>
+        <tr><td>sound</td><td>on/off</td><td class="dim">mutes all chirps (the panel can also mute the device and play them in the browser)</td></tr>
+        <tr><td>bluetooth</td><td>on/off</td><td class="dim">stored pref · radio stays live</td></tr>
+        <tr><td>led</td><td>on/off</td><td class="dim">on-screen attention pulse (called Attention flash in the panel)</td></tr>
+        <tr><td>transcript</td><td>on/off</td><td class="dim">HUD overlay</td></tr>
+        <tr><td>clock rot</td><td>auto/portrait/landscape</td><td class="dim">clock face orientation</td></tr>
+        <tr><td>ascii pet</td><td>cycles species</td><td class="dim">includes GIF mode if installed</td></tr>
+        <tr><td>uptime</td><td>on/off</td><td class="dim">session + last-session rows</td></tr>
+        <tr><td>rotation</td><td>0/180/270</td><td class="dim">panel rotation — no 90°, it'd put the keys on the bottom edge</td></tr>
+        <tr><td>reset</td><td>—</td><td class="dim">delete char / factory reset</td></tr>
+      </table>
+      <p class="note">
+        Hold <b>KEY</b> to open <b>menu → settings</b>. <b>PWR</b> moves the
+        cursor up, <b>KEY</b> moves it down, <b>BOOT</b> selects; hold
+        <b>KEY</b> again to back out a level.
+      </p>
+
+      <h2>The Seven Moods</h2>
+      <div class="moods">
+        <div class="mood"><span class="ico">(-.-)</span><b>SLEEP</b><span>no link</span></div>
+        <div class="mood"><span class="ico">(·_·)</span><b>IDLE</b><span>connected</span></div>
+        <div class="mood"><span class="ico">(･﹏･)</span><b>BUSY</b><span>working</span></div>
+        <div class="mood"><span class="ico" style="color:var(--no)">(!o!)</span><b>ATTN</b><span>approve!</span></div>
+        <div class="mood"><span class="ico">\(^o^)</span><b>PARTY</b><span>level up</span></div>
+        <div class="mood"><span class="ico">(@_@)</span><b>DIZZY</b><span>shaken</span></div>
+        <div class="mood"><span class="ico" style="color:var(--no)">(♥‿♥)</span><b>HEART</b><span>fast ok</span></div>
+      </div>
+
+      <h2>Pairing</h2>
+      <div class="pair">
+        <div class="step" data-n="1"><b>DESKTOP</b>Help → Troubleshooting → Enable Developer Mode</div>
+        <span class="arrow">›</span>
+        <div class="step" data-n="2"><b>OPEN</b>Developer → Hardware Buddy → <i>Connect</i></div>
+        <span class="arrow">›</span>
+        <div class="step" data-n="3"><b>PAIR</b>Pick <code>Claude-XXXX</code>, type the 6-digit code shown on the stick</div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="reset">
+      <b>FACTORY RESET</b><br>
+      hold KEY › settings › reset › factory reset › tap twice
+    </div>
+    <div class="hack">
+      <b style="color:var(--m5)">MAKE IT YOURS ✎</b>&nbsp;
+      The firmware is open source — clone
+      <code>github.com/sbutwina/claude-desktop-buddy-esp32</code>, point Claude&nbsp;Code at it,
+      and reshape the board however you like. New pets, new screens, new rules.
+    </div>
+  </footer>
+
+</article>
+</div>
+<script>
+// <pure>
+function backupName(d) {
+  function z(n) { return (n < 10 ? '0' : '') + n; }
+  return 'buddy-backup-' + d.getFullYear() + '-' + z(d.getMonth() + 1) + '-' + z(d.getDate()) + '-' + z(d.getHours()) + z(d.getMinutes()) + '.json';
+}
+function validBackup(o) { return !!o && typeof o === 'object' && !Array.isArray(o) && o.v === 1; }
+// Sound cues: the firmware's compiled-in defaults (CUE_DEF in src/stats.h), used when no device is connected and by the manual's chirp table.
+// Order = device cue order. Each tone is [Hz, ms]; 1..3 tones per cue.
+var CUE_DEFAULTS = [
+  { n: 'approve', t: [[2400, 60]] }, { n: 'deny', t: [[600, 60]] }, { n: 'menu / nav', t: [[1800, 30]] },
+  { n: 'needs attention', t: [[1200, 80]] }, { n: 'busy started', t: [[1000, 40]] },
+  { n: 'session finished', t: [[400, 95], [480, 35]] }, { n: 'celebrate', t: [[2000, 100]] }, { n: 'low battery', t: [[1500, 70]] }
+];
+// Device limits (cueValid in src/stats.h): 16 kHz codec, so 8 kHz would be silent; 6 kHz is the safe top.
+var TONE = { minHz: 100, maxHz: 6000, minMs: 10, maxMs: 1000, max: 3 };
+function clampN(v, lo, hi) { v = Math.round(+v); return isNaN(v) ? lo : Math.min(hi, Math.max(lo, v)); }
+function clampTone(t) { return [clampN(t[0], TONE.minHz, TONE.maxHz), clampN(t[1], TONE.minMs, TONE.maxMs)]; }
+function toneText(t) { return t.map(function (x) { return x[0] + ' Hz / ' + x[1] + ' ms'; }).join(' → '); }
+// Chirp table rows: the device's live cues when it has sent them, else the firmware defaults.
+function chirpRows(cues) {
+  var live = !!(cues && cues.length), src = live ? cues : CUE_DEFAULTS;
+  return { live: live, rows: src.map(function (c) { return { n: c.n, t: c.t, text: toneText(c.t) }; }) };
+}
+// Approval safety: the buttons act on the prompt that was shown, never on whatever the latest poll holds.
+var LOCK_MS = 1000;
+function promptShown(shown, p, now) {      // call on every render with the device's current prompt (or null)
+  if (!p) return null;
+  if (shown && shown.id === p.id) return shown;
+  return { id: p.id, since: now, done: false };
+}
+function promptLocked(shown, now) { return !shown || shown.done || now - shown.since < LOCK_MS; }
+function decideCmd(shown, decision, now) { // the command to send for a click, or null if blocked
+  if (promptLocked(shown, now)) return null;
+  shown.done = true;
+  return { cmd: 'panel_decide', id: shown.id, decision: decision };
+}
+// </pure>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var port, reader, writer, buf = '', conn = false;
+  var pets = null, petsKey = '', pendingRestore = null, shown = null, opening = false, waitEp = false, lastReply = 0, baseTitle = document.title;
+  var cues = null, cuesKey = '', editIdx = -1, draft = null;
+  var lastG = -1, lastB = -1, baseline = false, inflight = 0, st = null, promptAt = 0, actionUntil = 0, pollT = 0, tickT = 0;
+
+  // ---- line router: returns the data object of a panel_state reply, else null ----
+  function route(line) {
+    var o; try { o = JSON.parse(line); } catch (e) { return null; }
+    if (!o || typeof o !== 'object' || typeof o.ack !== 'string' || o.ack.indexOf('panel_') !== 0) return null;
+    return o;
+  }
+
+  function msg(t) { var m = $('msg'); m.textContent = t || ''; m.classList.toggle('on', !!t); }
+  function set(el, t) { if (el.textContent !== String(t)) el.textContent = t; }
+  function kv(el, rows, tail) {      // build rows once; later polls touch only changed value text. tail = static children kept after the rows
+    tail = tail || 0;
+    if (el.children.length !== rows.length * 2 + tail) {
+      while (el.children.length > tail) el.removeChild(el.firstChild);
+      var anchor = el.firstChild;
+      rows.forEach(function (r) {
+        var dt = document.createElement('dt'), dd = document.createElement('dd');
+        dt.textContent = r[0]; if (r[2]) dt.title = dd.title = r[2]; el.insertBefore(dt, anchor); el.insertBefore(dd, anchor);
+      });
+    }
+    rows.forEach(function (r, i) { set(el.children[i * 2 + 1], r[1]); });   // device strings: textContent only
+  }
+  // same formatting as drawPetStats tokFmt in src/main.cpp
+  function tok(v) {
+    if (v >= 1000000) return Math.floor(v / 1000000) + '.' + Math.floor((v % 1000000) / 100000) + 'M';
+    if (v >= 1000) return Math.floor(v / 1000) + '.' + Math.floor((v % 1000) / 100) + 'K';
+    return String(v);
+  }
+  function backupDone(o) {
+    if (!o.ok || !o.data) { set($('bkres'), 'Backup failed.'); return; }
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(o.data, null, 2)], { type: 'application/json' }));
+    a.download = backupName(new Date()); document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+    set($('bkres'), 'Saved ' + a.download);
+  }
+  function kib(b) { return Math.floor(b / 1024) + 'K'; }   // matches INFO page 3
+  function pips(n, total, on, off) { var s = ''; for (var i = 0; i < total; i++) s += i < n ? on : off; return s; }
+
+  // ---- serial ----
+  var enc = new TextEncoder();
+  function send(cmd) {
+    if (!writer) return;
+    writer.write(enc.encode(JSON.stringify(cmd) + '\n')).catch(function (e) { console.error(e); drop('write failed'); });
+  }
+  function act() { actionUntil = Date.now() + 5000; poll(); }
+  function sendState() {
+    if (!conn) return;
+    if (inflight && Date.now() - inflight < 2000) return;   // one in flight; 2 s timeout
+    inflight = Date.now();
+    var c = { cmd: 'panel_state' };
+    if (lastG >= 0) c.g = lastG;
+    if (lastB >= 0) c.b = lastB;
+    if ($('echo').checked && $('mute').checked) c.mute = true;
+    send(c);
+  }
+  function poll() {
+    clearTimeout(pollT);
+    if (!conn) return;
+    sendState();
+    var fast = (st && st.p) || Date.now() < actionUntil;
+    pollT = setTimeout(poll, fast ? 250 : 1000);
+  }
+  function onReply(o) {
+    if (o.ack === 'panel_backup') { backupDone(o); return; }
+    if (o.ack === 'panel_restore') { set($('bkres'), o.ok ? 'Restore OK: the device now has the backed-up stats and settings.' : 'Restore FAILED: the device rejected the backup; nothing was changed.'); act(); return; }
+    if (o.ack === 'panel_cue') {
+      if (!o.ok) msg('The device rejected that sound; nothing was changed.');
+      lastG = -1; act(); return;   // next poll is a full state (omits g) so cues refresh
+    }
+    if (o.ack !== 'panel_state') return;   // other acks: ok/fail is visible in next state
+    inflight = 0;
+    if (!o.ok || !o.data) return;
+    var d = o.data;
+    if (d.lines) { renderLines(d.lines); }
+    else if (st) d.lines = st.lines;
+    if (d.pets) pets = d.pets;
+    if (d.cues) cues = d.cues;   // full state only; kept across delta polls
+    st = d; lastG = d.g;
+    promptAt = lastReply = Date.now();
+    if (d.b) {
+      if (!baseline) { baseline = true; }                  // first reply: record only, no replay
+      else if ($('echo').checked) play(d.b.q);
+      lastB = d.b.n;
+    }
+    render();
+  }
+  function feed(text) {
+    buf += text;
+    var i;
+    while ((i = buf.indexOf('\n')) >= 0) {
+      var line = buf.slice(0, i).trim(); buf = buf.slice(i + 1);
+      if (line) { var o = route(line); if (o) onReply(o); }
+    }
+    if (buf.length > 20000) buf = '';
+  }
+  async function readLoop() {
+    var dec = new TextDecoder();
+    try {
+      for (;;) {
+        var r = await reader.read();
+        if (r.done) break;
+        feed(dec.decode(r.value, { stream: true }));
+      }
+    } catch (e) { /* unplugged / error */ }
+    drop('disconnected');
+  }
+  async function open(p) {
+    if (opening || conn) return;
+    opening = true;
+    try { await p.open({ baudRate: 115200 }); }
+    catch (e) { opening = false; msg('Could not open the port. Another program (pio device monitor, flash_character.py, a desktop bridge) may be holding it.'); return; }
+    opening = false; port = p; msg(''); localStorage.removeItem('panelManualDisconnect');
+    reader = p.readable.getReader(); writer = p.writable.getWriter();
+    conn = true; buf = ''; pets = null; cues = null; editIdx = -1; petsKey = ''; lastG = lastB = -1; baseline = false; inflight = 0; st = null; shown = null; lastReply = 0;
+    $('status').textContent = 'connected'; $('connect').textContent = 'Disconnect';
+    readLoop(); poll(); tickT = setInterval(tick, 500); applyState();
+  }
+  function drop(why) {
+    if (!conn && !port) return;
+    conn = false; clearTimeout(pollT); clearInterval(tickT);
+    try { reader && reader.releaseLock(); } catch (e) {}
+    try { writer && writer.releaseLock(); } catch (e) {}
+    var p = port; port = reader = writer = null;
+    if (p) p.close().catch(function () {});
+    $('status').textContent = why; $('connect').textContent = 'Connect';
+    $('prompt').classList.remove('on'); shown = null; waitEp = false; $('waitbar').classList.remove('on'); $('alert2').textContent = ''; document.title = baseTitle; $('alert').textContent = ''; $('age').textContent = ''; flagTab(false);
+    cues = null; renderCues();
+    ROWS.forEach(function (r) { r.busy = null; clearTimeout(r.ctl && r.ctl._t); });
+    applyState();
+  }
+  async function connect() {
+    if (conn) { localStorage['panelManualDisconnect'] = '1'; try { await reader.cancel(); } catch (e) {} return; }
+    try { open(await navigator.serial.requestPort({ filters: [{ usbVendorId: 0x303a }] })); }
+    catch (e) { /* picker cancelled */ }
+  }
+
+  // ---- sound (the one synth in this file; the Manual tab's chirp table uses it too) ----
+  var ctx, vol = Math.min(100, Math.max(0, parseInt(localStorage.panelVol, 10) || (localStorage.panelVol === '0' ? 0 : 100)));
+  function ensureCtx() {
+    if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)();
+    if (ctx.state === 'suspended') ctx.resume();
+    return ctx;
+  }
+  function beep(ac, freq, durMs, startAt) {
+    var dur = durMs / 1000, fade = Math.min(0.004, dur / 3);
+    var osc = ac.createOscillator(), gain = ac.createGain();
+    osc.type = 'sine'; osc.frequency.value = freq;
+    osc.connect(gain); gain.connect(ac.destination);
+    gain.gain.setValueAtTime(0, startAt);
+    var pk = 0.25 * vol / 100;
+    gain.gain.linearRampToValueAtTime(pk, startAt + fade);
+    gain.gain.setValueAtTime(pk, startAt + Math.max(fade, dur - fade));
+    gain.gain.linearRampToValueAtTime(0, startAt + dur);
+    osc.start(startAt); osc.stop(startAt + dur + 0.01);
+  }
+  function play(pairs) {          // pairs: [[hz,ms],...] or flat array; back-to-back
+    if (!ctx || !pairs || !pairs.length) return;
+    var flat = Array.isArray(pairs[0]) ? [].concat.apply([], pairs) : pairs;
+    var t = ctx.currentTime;
+    for (var i = 0; i + 1 < flat.length; i += 2) { beep(ctx, +flat[i], +flat[i + 1], t); t += flat[i + 1] / 1000; }
+  }
+
+  // ---- sound cues: one row per cue (device's current tones when connected, firmware defaults otherwise) ----
+  function cueList() { return cues || CUE_DEFAULTS.map(function (c) { return { n: c.n, t: c.t, def: true }; }); }
+  function renderCues() {
+    var list = cueList(), key = (cues ? 'live' : 'def') + JSON.stringify(list);
+    if (key === cuesKey) return;
+    cuesKey = key; editIdx = -1; draft = null;   // device changed under us: drop any open editor
+    renderChirps();
+    var box = $('cues'); box.textContent = '';
+    list.forEach(function (c, i) {
+      var row = document.createElement('div'); row.className = 'cue';
+      var nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = c.n + (cues && !c.def ? ' *' : '');
+      if (cues && !c.def) nm.title = 'Changed from the default sound.';
+      var tn = document.createElement('span'); tn.className = 'tn'; tn.textContent = toneText(c.t);
+      var pl = document.createElement('button'); pl.textContent = '▶'; pl.title = 'Play this sound in the browser only.';
+      pl.setAttribute('aria-label', 'Play ' + c.n);
+      pl.onclick = function () { ensureCtx(); play(c.t); };
+      var ed = document.createElement('button'); ed.className = 'cue-edit'; ed.textContent = 'Edit'; ed.title = 'Change what this sound plays on the device (up to 3 tones).';
+      ed.onclick = function () { openEditor(row, c, i); };
+      row.appendChild(nm); row.appendChild(tn); row.appendChild(pl); row.appendChild(ed); box.appendChild(row);
+    });
+    applyState();
+  }
+  function renderChirps() {   // Manual tab chirp table
+    var r = chirpRows(cues), tb = $('mCueBody'); tb.textContent = '';
+    r.rows.forEach(function (c) {
+      var tr = document.createElement('tr'), a = document.createElement('td'), b = document.createElement('td');
+      tr.className = 'play'; tr.tabIndex = 0; tr.setAttribute('aria-label', 'Play ' + c.n);
+      a.textContent = c.n; b.textContent = c.text; tr.appendChild(a); tr.appendChild(b);
+      function go() { ensureCtx(); play(c.t); }
+      tr.onclick = go; tr.onkeydown = function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } };
+      tb.appendChild(tr);
+    });
+    set($('mCueNote'), r.live ? "Showing your device's sounds." : 'Showing default sounds (connect the device to see yours).');
+    $('mCueNote').title = r.live ? 'Read from the connected device, including any sounds you changed.' : 'The firmware defaults; connect the device to see its current sounds.';
+  }
+  function openEditor(row, c, i) {
+    var old = $('cues').querySelector('.cue-ed'); if (old) old.remove();
+    if (editIdx === i) { editIdx = -1; draft = null; return; }   // second click closes
+    editIdx = i; draft = c.t.map(function (t) { return t.slice(); });
+    var ed = document.createElement('div'); ed.className = 'cue-ed'; row.appendChild(ed); drawEditor(ed, c, i);
+  }
+  function numSlider(label, tip, lo, hi, step, val, onset) {
+    var w = document.createElement('label'); w.className = 'row'; w.title = tip; w.appendChild(document.createTextNode(label + ' '));
+    var n = document.createElement('input'); n.type = 'number'; n.min = lo; n.max = hi; n.step = 1; n.value = val;
+    var r = document.createElement('input'); r.type = 'range'; r.min = lo; r.max = hi; r.step = step; r.value = val;
+    n.oninput = function () { var v = clampN(n.value, lo, hi); r.value = v; onset(v); };   // box may be mid-typing: do not rewrite it yet
+    n.onchange = function () { n.value = clampN(n.value, lo, hi); };
+    r.oninput = function () { n.value = r.value; onset(+r.value); };
+    w.appendChild(n); w.appendChild(r); return w;
+  }
+  function drawEditor(ed, c, i) {
+    ed.textContent = '';
+    draft.forEach(function (t, k) {
+      var line = document.createElement('div'); line.className = 'tone';
+      var h = document.createElement('b'); h.textContent = 'Tone ' + (k + 1); line.appendChild(h);
+      line.appendChild(numSlider('Frequency Hz', 'Pitch of this tone, ' + TONE.minHz + ' to ' + TONE.maxHz + ' Hz (higher is shriller).', TONE.minHz, TONE.maxHz, 10, t[0], function (v) { t[0] = v; }));
+      line.appendChild(numSlider('Length ms', 'How long this tone plays, ' + TONE.minMs + ' to ' + TONE.maxMs + ' ms.', TONE.minMs, TONE.maxMs, 5, t[1], function (v) { t[1] = v; }));
+      if (draft.length > 1) {
+        var rm = document.createElement('button'); rm.textContent = 'Remove'; rm.title = 'Remove this tone.';
+        rm.onclick = function () { draft.splice(k, 1); drawEditor(ed, c, i); };
+        line.appendChild(rm);
+      }
+      ed.appendChild(line);
+    });
+    var bar = document.createElement('div'); bar.className = 'row';
+    function btn(txt, tip, fn, cls) { var b = document.createElement('button'); b.textContent = txt; b.title = tip; if (cls) b.className = cls; b.onclick = fn; bar.appendChild(b); return b; }
+    if (draft.length < TONE.max) btn('Add tone', 'Add another tone after this one (up to ' + TONE.max + ').', function () { draft.push(draft[draft.length - 1].slice()); drawEditor(ed, c, i); });
+    btn('▶ Preview', 'Play your edited sound in the browser only; the device is not changed.', function () { ensureCtx(); play(draft); });
+    btn('Save to device', 'Write this sound to the device (one flash write).', function () {
+      if (!conn) return;
+      send({ cmd: 'panel_cue', i: i, t: draft.map(clampTone) }); editIdx = -1; draft = null; ed.remove();
+    }, 'cue-save');
+    btn('Reset to default', 'Put this sound back to the firmware default. Only available when it has been changed.', function () {
+      if (!conn) return;
+      send({ cmd: 'panel_cue', i: i, reset: true }); editIdx = -1; draft = null; ed.remove();
+    }, 'cue-reset').dataset.def = c.def ? '1' : '';
+    ed.appendChild(bar); applyState();
+  }
+
+  // ---- rendering ----
+  // idx 0..9 = settingsItems[] order. t: 't' toggle, 's' select (opts: [val,label])
+  function range(a, f) { return a.map(function (v) { return [v, f(v)]; }); }
+  var ROWS = [
+    { k: 'brightness', tip: 'Screen brightness, 0 to 4; not saved across reboots.', n: 'Brightness', o: range([0, 1, 2, 3, 4], function (v) { return v + '/4'; }) },
+    { k: 'volume', tip: 'Speaker volume for the device beeps.', n: 'Volume', o: range([0, 20, 40, 60, 80, 100], function (v) { return v + '%'; }) },
+    { k: 'sound', tip: 'Turn device beeps on or off.', n: 'Sound', t: 1 }, { k: 'bluetooth', tip: 'Stored preference only; Bluetooth LE stays on.', n: 'Bluetooth', t: 1 }, { k: 'led', tip: 'Flash a red border around the screen when Claude needs your attention.', n: 'Attention flash', t: 1 },
+    { k: 'transcript', tip: 'Show the last lines of Claude activity on the device screen.', n: 'Transcript', t: 1 },
+    { k: 'clock_rot', tip: 'How the clock face is oriented: auto, portrait or landscape.', n: 'Clock rotation', o: [[0, 'auto'], [1, 'portrait'], [2, 'landscape']] },
+    { k: 'pet', tip: 'Which built-in pet species is shown, or the installed GIF pack.', n: 'Pet', pet: 1 }, { k: 'uptime', tip: 'Show session and last-session time on the INFO page.', n: 'Show uptime', t: 1 },
+    { k: 'rotation', tip: 'Physical screen rotation (0, 180 or 270 degrees); no 90 because the buttons would land on the bottom.', n: 'Screen rotation', o: [[0, '0°'], [180, '180°'], [270, '270°']] }
+  ];
+  function fillSel(sel, o) {
+    sel.textContent = '';
+    o.forEach(function (x) { var op = document.createElement('option'); op.value = x[0]; op.textContent = x[1]; sel.appendChild(op); });
+  }
+  function renderCfg(d) {
+    var key = JSON.stringify(pets) + d.dev.gif;
+    ROWS.forEach(function (r, i) {
+      var c = r.ctl, v = d.cfg[r.k];
+      if (r.t) { set(c, v ? 'on' : 'off'); if (r.busy && !!v === r.busy.want) r.busy = null; return; }
+      if (r.pet && key !== petsKey) {
+        fillSel(c, (pets || []).map(function (n, j) { return [j, (j + 1) + ' ' + n]; }).concat(d.dev.gif ? [[-1, 'GIF']] : []));
+      }
+      if (document.activeElement !== c && c.value !== String(v)) c.value = String(v);
+    });
+    petsKey = key;
+  }
+  function hms(s) { return Math.floor(s / 3600) + 'h' + ('0' + Math.floor(s / 60) % 60).slice(-2) + 'm'; }
+  function renderLines(lines) {
+    var box = $('lines'); box.textContent = '';
+    for (var i = lines.length - 1; i >= 0; i--) {            // device sends newest first; show oldest->newest
+      var dv = document.createElement('div'); dv.textContent = lines[i]; box.appendChild(dv);
+    }
+    box.scrollTop = box.scrollHeight;
+  }
+  function uiText(u) {
+    if (u.off) return 'Screen off';
+    if (u.rst) return 'Reset menu, row ' + (u.sel + 1);
+    if (u.set) return 'Settings menu, row ' + (u.sel + 1);
+    if (u.menu) return 'Menu, row ' + (u.sel + 1);
+    return ['Home', 'Pet stats', 'Info page ' + (u.pg + 1)][u.mode] + (u.nap ? ' (napping)' : '');
+  }
+  function render() {
+    var d = st, s = d.s, p = d.pet, v = d.dev;
+    var link = v.ble === 'enc' ? 'BLE encrypted' : v.ble === 'open' ? 'BLE open' : (s.conn && s.via === 'usb') ? 'USB' : 'none';
+    var b = $('buddy'); kv(b, [['state', d.st.a + (d.st.b !== d.st.a ? ' (base ' + d.st.b + ')' : ''), 'The pet animation now playing (base = the state it returns to).'],
+      ['session counts', s.tot + ' total, ' + s.run + ' running, ' + s.wait + ' waiting', 'Total = all Claude sessions the desktop app knows about; running and waiting are the subsets doing work or needing approval.'],
+      ['species', v.spec, 'The built-in ASCII pet species.'], ['GIF pack', v.gif ? 'yes' : 'no', 'Whether a character GIF pack is installed on the device.'],
+      ['link', link, 'How the device is getting Claude data: Bluetooth (encrypted or open), USB, or none.'],
+      ['last message', s.age + 's ago', 'Time since the device last received data from the desktop app.'],
+      ['pet / owner', (v.pet || '—') + ' / ' + (v.own || '—'), 'The pet name and owner name stored on the device.']], 2);
+    var dd = $('dots'), dk = d.st.dots.join();
+    if (dd.dataset.k !== dk) {
+      dd.dataset.k = dk; dd.textContent = '';
+      d.st.dots.forEach(function (x) { var sp = document.createElement('span'); sp.className = x; sp.title = {run:'Running: Claude is working in this session.',wait:'Waiting: this session needs your approval.',exp:'Just finished: fades after about 20 s.'}[x] || x; dd.appendChild(sp); });
+    }
+
+    var pr = $('prompt'), was = shown;
+    shown = promptShown(shown, d.p, Date.now());
+    if (d.p) {
+      pr.classList.add('on'); set($('p-tool'), d.p.tool); set($('p-hint'), d.p.hint);
+      if (shown !== was) $('alert').textContent = 'Approval needed: ' + d.p.tool + '. ' + d.p.hint;   // once per new prompt
+    } else { pr.classList.remove('on'); $('alert').textContent = ''; }
+    var wt = !d.p && s.wait > 0;   // a question/wait with no prompt object: nothing to answer here
+    $('waitbar').classList.toggle('on', wt); set($('w-n'), wt && s.wait > 1 ? ' (' + s.wait + ' sessions)' : ''); set($('w-msg'), wt ? (s.msg || '') : '');
+    if (wt && !waitEp) $('alert2').textContent = 'Claude is waiting for your answer on your computer' + (s.msg ? ': ' + s.msg : '');   // once per episode
+    if (!wt) $('alert2').textContent = '';
+    waitEp = wt;
+    document.title = (d.p && !d.p.sent ? '⚠ Approve? — ' : wt ? '⏳ Waiting — ' : '') + baseTitle;
+    flagTab(!!(d.p && !d.p.sent), wt);
+
+    kv($('stats'), [['mood', pips(p.mood, 4, '♥', '♡'), 'Driven by how fast you answer approvals (median of the last 8), dragged down if you deny more than a third.'],
+      ['fed', pips(p.fed, 10, '●', '○'), 'Progress to the next level: one pip per 5K output tokens.'],
+      ['energy', pips(p.en, 5, '▮', '▯'), 'Refills to full when the device naps face-down; drains one pip every 2 hours.'],
+      ['level', p.lv, 'One level per 50K output tokens, lifetime.'], ['approved', p.appr, 'Approval prompts you allowed, lifetime.'],
+      ['denied', p.deny, 'Approval prompts you denied, lifetime.'], ['napped', hms(p.nap), 'Total time spent face-down napping.'],
+      ['tokens total', tok(p.tok), 'Lifetime output tokens; drives level.'], ['tokens today', tok(s.tok), 'Output tokens reported by the desktop app for today.']]);
+    var mx = Math.max.apply(null, p.vel.concat([1])), pts = p.vel.map(function (y, i) { return (i * 14) + ',' + (30 - Math.round(y / mx * 28)); }).join(' ');
+    if ($('spark')._k !== pts) $('spark')._k = pts, $('spark').innerHTML = '<svg width="100" height="32" viewBox="0 0 100 32"><polyline fill="none" stroke="#ff6b35" stroke-width="2" points="' + pts + '"/></svg>';  // numbers only
+
+    kv($('dev'), [['battery', v.pct + '% ' + v.mV + ' mV' + (v.chg ? ' charging' : '') + (v.usb ? ' USB' : ''), 'Battery percent and voltage.'],
+      ['heap', kib(v.heap) + ' (min ' + kib(v.hmin) + '), PSRAM ' + kib(v.psram), 'Free memory now and the lowest it has been since boot.'],
+      ['uptime', hms(v.up), 'Time since the device last booted.'],
+      ['brightness', v.br + '/4', 'Current screen brightness (not saved across reboots).'], ['temperature', v.tC + '°C', 'Device chip temperature.'],
+      ['BT', v.bt + ' ' + v.mac + ' (' + v.ble + ')', 'Bluetooth name, address and link security.']]);
+
+    renderCfg(d); renderCues();
+    applyState();
+    set($('mstat'), d.b ? (d.b.mute ? 'muted' : 'on') : '—');
+    set($('ui'), uiText(d.ui));
+    tick();
+  }
+  function tick() {
+    var now = Date.now();
+    if (st && st.p) set($('p-w'), st.p.w + Math.floor((now - promptAt) / 1000));
+    if (conn && lastReply) {
+      var a = Math.floor((now - lastReply) / 1000), stale = a > 5, ag = $('age');
+      set(ag, 'updated ' + a + 's ago' + (stale ? ' (stale)' : '')); ag.classList.toggle('stale', stale);
+    }
+    applyState();
+  }
+  // One place decides what is clickable: no device => nothing that talks to it; toggles wait for their reply; KEY/BOOT yield to a pending prompt.
+  var lockT = 0;
+  function applyState() {
+    var now = Date.now(), pend = conn && st && st.p && !st.p.sent;
+    document.body.classList.toggle('conn', conn);
+    ROWS.forEach(function (r) { if (r.ctl) r.ctl.disabled = !conn || !!(r.busy && now - r.busy.t < 2000); });
+    $('mute').disabled = !conn || !$('echo').checked;
+    document.querySelectorAll('.cue-edit, .cue-save').forEach(function (b) { b.disabled = !conn; });
+    document.querySelectorAll('.cue-reset').forEach(function (b) { b.disabled = !conn || !!b.dataset.def; });
+    $('bk').disabled = !conn; $('rok').disabled = !conn || !pendingRestore;
+    [['rc', 'rcb', 'delete character'], ['rf', 'rfb', 'factory reset']].forEach(function (a) {
+      $(a[0]).disabled = !conn; $(a[1]).disabled = !conn || $(a[0]).value.trim().toLowerCase() !== a[2];
+    });
+    document.querySelectorAll('[data-btn]').forEach(function (bt) {
+      if (bt.dataset.tip === undefined) bt.dataset.tip = bt.title;
+      var yield_ = pend && bt.dataset.btn !== 'pwr';
+      bt.disabled = !conn || yield_;
+      bt.title = yield_ ? 'Disabled while an approval is pending: use Approve / Deny above.' : bt.dataset.tip;
+    });
+    var locked = promptLocked(shown, now), ok = $('p-ok'), no = $('p-no');
+    ok.disabled = no.disabled = !conn || !pend || locked;
+    var left = shown && !shown.done ? Math.ceil((LOCK_MS - (now - shown.since)) / 1000) : 0;
+    set(ok, left > 0 ? 'Approve (' + left + ')' : 'Approve'); set(no, left > 0 ? 'Deny (' + left + ')' : 'Deny');
+    clearTimeout(lockT);
+    if (left > 0) lockT = setTimeout(applyState, LOCK_MS - (now - shown.since) + 20);   // unlock right on time, not at the next 500 ms tick
+  }
+
+  // ---- tabs: Panel | Manual (#panel / #manual); the serial link and polling keep running while Manual is shown ----
+  var TABS = ['panel', 'manual'];
+  function flagTab(on, wait) {   // an approval (or a softer wait) is in the hidden Panel view: say so on its tab
+    $('tab-panel').classList.toggle('attn', on); set($('tab-flag'), on ? ' (approval needed)' : wait ? ' (waiting)' : '');
+  }
+  function showTab(name, focus, quiet) {
+    if (TABS.indexOf(name) < 0) name = 'panel';
+    TABS.forEach(function (n) {
+      var on = n === name, t = $('tab-' + n);
+      t.setAttribute('aria-selected', on ? 'true' : 'false'); t.tabIndex = on ? 0 : -1; $(n + 'view').hidden = !on;
+      if (on && focus) t.focus();
+    });
+    document.body.classList.toggle('mview', name === 'manual');
+    if (!quiet && location.hash.slice(1) !== name) location.hash = name;
+  }
+  function initTabs() {
+    TABS.forEach(function (n, i) {
+      var t = $('tab-' + n);
+      t.onclick = function () { showTab(n); };
+      t.onkeydown = function (e) {
+        var j = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: TABS.length - 1 }[e.key];
+        if (j === undefined) return;
+        e.preventDefault(); showTab(TABS[(j + TABS.length) % TABS.length], true);
+      };
+    });
+    window.addEventListener('hashchange', function () { showTab(location.hash.slice(1)); });
+    showTab(location.hash.slice(1), false, true);
+  }
+
+  // ---- wire up controls ----
+  function init() {
+    if (!('serial' in navigator)) { msg('This panel needs Chrome or Edge on desktop (Web Serial is not available in this browser).'); $('connect').disabled = true; }
+    renderCues();
+    ROWS.forEach(function (r, i) {
+      var w = document.createElement('div'); w.className = 'cfgrow'; w.title = r.tip;
+      var lb = document.createElement('label'); lb.textContent = r.n; w.appendChild(lb);
+      var c;
+      if (r.t) {
+        c = document.createElement('button'); c.textContent = '—';
+        c.onclick = function () {   // explicit value, then wait for the reply: a double-click cannot flip twice
+          if (!st || r.busy) return;
+          var want = !st.cfg[r.k]; r.busy = { want: want, t: Date.now() };
+          send({ cmd: 'panel_set', idx: i, val: want }); applyState(); act();
+        };
+      } else {
+        c = document.createElement('select'); if (r.o) fillSel(c, r.o);
+        c.onchange = function () {   // debounce: arrowing through a closed select fires change per step = a flash write per step
+          clearTimeout(c._t);
+          c._t = setTimeout(function () { send({ cmd: 'panel_set', idx: i, val: Number(c.value) }); act(); }, 700);
+        };
+      }
+      r.ctl = c; w.appendChild(c); $('cfg').appendChild(w);
+    });
+    $('vol').value = vol; set($('volv'), vol);
+    $('vol').oninput = function () { vol = +this.value; set($('volv'), vol); localStorage.panelVol = vol; };
+    $('echo').onchange = function () { if ($('echo').checked) ensureCtx(); applyState(); };
+    $('bk').onclick = function () { if (!conn) { set($('bkres'), 'Not connected.'); return; } set($('bkres'), ''); send({ cmd: 'panel_backup' }); };
+    $('rf-file').onchange = function () {
+      var f = this.files[0]; pendingRestore = null; applyState(); $('rwarn').style.display = ''; set($('rsum'), ''); set($('bkres'), '');
+      if (!f) return;
+      f.text().then(function (t) {
+        var o; try { o = JSON.parse(t); } catch (e) { o = null; }
+        if (!validBackup(o)) { set($('rsum'), 'Not a valid backup file (expected a JSON object with "v": 1). Nothing sent.'); return; }
+        var s = o.stats || {};
+        pendingRestore = o; applyState(); $('rwarn').style.display = 'inline';
+        set($('rsum'), 'Backup of ' + (o.pet || '—') + ' / ' + (o.own || '—') + ': level ' + s.lvl + ', tokens ' + tok(s.tok | 0) + ', approvals ' + s.appr + '.');
+      });
+    };
+    $('rok').onclick = function () {
+      if (!pendingRestore) return;
+      if (!conn) { set($('bkres'), 'Not connected.'); return; }
+      send({ cmd: 'panel_restore', data: pendingRestore }); pendingRestore = null; applyState(); $('rwarn').style.display = ''; set($('bkres'), 'Restore sent…');
+    };
+    $('connect').onclick = connect;
+    function decide(x) { return function () { var c = decideCmd(shown, x, Date.now()); if (!c) return; send(c); applyState(); act(); }; }
+    $('p-ok').onclick = decide('once'); $('p-no').onclick = decide('deny');
+    document.querySelectorAll('[data-btn]').forEach(function (bt) {
+      bt.onclick = function () { send({ cmd: 'panel_btn', btn: bt.dataset.btn, hold: !!bt.dataset.hold }); act(); };
+    });
+    [['rc', 'rcb', 'delete character', 'char'], ['rf', 'rfb', 'factory reset', 'factory']].forEach(function (a) {
+      $(a[0]).oninput = applyState;
+      $(a[1]).onclick = function () { send({ cmd: 'panel_reset', item: a[3] }); $(a[0]).value = ''; applyState(); msg('Reset sent; the device will restart.'); };
+    });
+    if (navigator.serial) {
+      navigator.serial.addEventListener('disconnect', function () { drop('disconnected'); });
+      navigator.serial.addEventListener('connect', function (e) {   // replugged: reopen unless the user chose Disconnect
+        var p = e.target, i = p.getInfo ? p.getInfo() : {};
+        if (!conn && !localStorage['panelManualDisconnect'] && i.usbVendorId === 0x303a) open(p);
+      });
+      navigator.serial.getPorts().then(function (ps) { if (ps.length && !localStorage['panelManualDisconnect']) open(ps[0]); });
+    }
+  }
+  initTabs(); init(); applyState();
+})();
+</script>
+</body>
+</html>

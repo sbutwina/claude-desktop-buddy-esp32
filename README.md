@@ -222,6 +222,19 @@ clipping each other.
 "Session finished" fires whenever the running-session count *decreases*,
 even with other sessions still active — not only when the last one ends.
 
+## Web panel (USB)
+
+Open `docs/panel.html` in Chrome or Edge on desktop (double-click is fine), press **Connect** and pick the
+device's USB port. The page mirrors the screen, answers approval prompts, plays the device's chirps, changes
+settings and sends virtual button presses over Web Serial (`panel_*` commands, see `REFERENCE.md`). It reconnects
+to a previously granted port on load. The serial port is exclusive: close `pio device monitor`, the flash tools and
+any USB-connected desktop bridge first.
+
+Live echo can mute the device so chirps play in the browser only. **Backup & restore** downloads a JSON of your
+stats, settings, names and pet choice, and restores it later (it survives reflashing).
+
+The page's **Manual** tab (`docs/panel.html#manual`) is the field manual: controls, menus, moods and a chirp table that shows your device's current sounds when connected. The old `docs/manual.html` just redirects there.
+
 ## Debugging
 
 Optional Serial tracers live in the `[env]` `build_flags` block of
