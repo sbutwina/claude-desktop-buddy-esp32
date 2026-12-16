@@ -104,6 +104,9 @@ static void scanTouch() {
     s_tp.y = ty;
     s_tp.down = true;
   } else {
+#ifdef TOUCH_DEBUG
+    if (!s_tp.down) Serial.printf("[%8lu] TCH irq, no point\n", (unsigned long)millis());
+#endif
     s_tp.justReleased = s_tp.down;
     s_tp.down = false;
     s_tp.justPressed  = false;

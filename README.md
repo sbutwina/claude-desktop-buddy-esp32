@@ -224,7 +224,7 @@ even with other sessions still active — not only when the last one ends.
 
 ## Debugging
 
-Two optional Serial tracers live in the `[env]` `build_flags` block of
+Optional Serial tracers live in the `[env]` `build_flags` block of
 `platformio.ini`. Both are commented out by default. Uncomment the one you
 want, reflash, then watch the output:
 
@@ -289,6 +289,24 @@ is the whole reason this tracer exists.
 
 Use it for: a button doing the wrong thing, a screen that looks off when it
 shouldn't be, or correlating device behaviour against a Claude session.
+
+### `-DTOUCH_DEBUG` — touch edges
+
+One `TCH` line per touch edge, stamped with `millis()`; edge-driven, so it is
+quiet when idle:
+
+```
+[  120345] TCH down x=92 y=110 off=1 bdim=0 nap=0 prompt=0
+[  120345] TCH down -> WAKE, tap will be swallowed
+[  120410] TCH up   -> swallowed (wake tap)
+[  121002] TCH up   dx=1 dy=0 dt=88 -> HEART
+```
+
+`TCH irq, no point` means the touch controller raised its interrupt but
+reported no coordinates (seen while the panel sleeps, if the controller only
+wakes itself). Use it for: taps that don't wake the screen, a wake tap that
+still gives a heart reaction (look for a second `down` right after the first
+`up`), or taps that never register.
 
 ## Host UI tests (no device)
 
