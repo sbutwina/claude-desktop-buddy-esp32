@@ -49,6 +49,7 @@ class SerialShim : public Stream {
   std::string out;
   bool echo = false;
   void begin(unsigned long) {}
+  void flush() {}
   size_t write(uint8_t c) override { out.push_back((char)c); if (echo) putchar(c); return 1; }
   using Print::write;
   int available() override { return (int)in.size(); }

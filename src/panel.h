@@ -184,6 +184,7 @@ static void panelAck(const char* what, bool ok) {
   char b[64];
   int len = snprintf(b, sizeof(b), "{\"ack\":\"%s\",\"ok\":%s}\n", what, ok ? "true" : "false");
   Serial.write(b, len);
+  Serial.flush();   // HWCDC race: ISR can leave queued bytes with TX-empty irq off; flush re-arms it
 }
 
 // Does NOT touch _lastLiveMs: page polling must not make dataConnected() true.
@@ -199,6 +200,7 @@ bool panelCommand(JsonDocument& doc) {
     Serial.write("{\"ack\":\"panel_state\",\"ok\":true,\"data\":");
     Serial.write(s_state, s_sn);
     Serial.write("}\n");
+    Serial.flush();   // HWCDC race (see panelAck)
     return true;
   }
 
