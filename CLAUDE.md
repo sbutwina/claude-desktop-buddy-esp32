@@ -24,6 +24,6 @@
 - Investigate hardware or behaviour bugs and report before editing. If two guesses fail, add instrumentation instead of a third guess.
 - New traces go behind a commented-out `-D` flag in `platformio.ini`, rate-limited (about 1/s for sensors), documented in the README. Turn the flag off and reflash when done.
 - After flashing, say what you will trigger and what to watch, with the test count and any delay. Number the checks so they can be answered "1 yes, 2 no".
-- Update `README.md` and `docs/manual.html` with any control, menu or flag change. Check hardware claims against the Waveshare product page.
+- Update `README.md` and the Manual tab of `docs/panel.html` (`docs/manual.html` is only a redirect) with any control, menu or flag change. Check hardware claims against the Waveshare product page.
 - Git: feature branches; open PRs against the fork `sbutwina/claude-desktop-buddy-esp32` (`origin`), never `upstream`. Commit, push, open a PR and merge only when asked.
 - Delegation: Opus orchestrates and reviews; Sonnet subagents do the implementation. Brief each worker with the files and what done looks like, and review its diff before flashing. Flashing and device testing stay with the orchestrator.
