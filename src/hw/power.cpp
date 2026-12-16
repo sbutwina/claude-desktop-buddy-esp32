@@ -33,9 +33,21 @@ bool hwPowerInit() {
   return true;
 }
 
+#ifdef BATT_FAKE
+// -DBATT_FAKE: replace the battery reading with a looping voltage script
+// (15 s per step) that walks through ok -> low -> critical -> hysteresis ->
+// clear, and pretend USB is unplugged. See README "Debugging".
+static const int FAKE_MV[] = { 4000, 3800, 3720, 3680, 3700, 3715, 3745, 3770 };
+static const int FAKE_STEPS = sizeof(FAKE_MV) / sizeof(FAKE_MV[0]);
+#endif
+
 HwBattery hwBattery() {
   HwBattery b;
   b.mV         = s_pmu.getBattVoltage();
+#ifdef BATT_FAKE
+  int fakeStep = (millis() / 15000) % FAKE_STEPS;
+  b.mV = FAKE_MV[fakeStep];
+#endif
   // AXP2101 (via XPowersLib) does not expose actual battery current,
   // only set charge target. We report 0 mA — info screen shows ±/charging
   // state via hb.charging instead. mA stays in struct for ABI compat.
@@ -45,6 +57,16 @@ HwBattery hwBattery() {
   b.usbPresent = vbus_mV > 4000;
   b.charging   = s_pmu.isCharging();
   b.tempC      = (int)s_pmu.getTemperature();
+#ifdef BATT_FAKE
+  b.usbPresent = false;
+  b.charging   = false;
+  static int lastStep = -1;
+  if (fakeStep != lastStep) {
+    lastStep = fakeStep;
+    Serial.printf("[%8lu] BATT fake step %d/%d: %d mV -> %d%%\n",
+                  (unsigned long)millis(), fakeStep + 1, FAKE_STEPS, b.mV, b.pct);
+  }
+#endif
   return b;
 }
 
