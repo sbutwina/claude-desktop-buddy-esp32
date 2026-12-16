@@ -370,6 +370,20 @@ static void panel_decide() {
   CHECK(ask(R"({"cmd":"panel_decide","id":"req_abc","decision":"once"})", "panel_decide")["ok"] == false);   // already answered
 }
 
+static void panel_btn_prompt_refused() {
+  sim::boot(); heartbeat(PROMPT);
+  CHECK(ask(R"({"cmd":"panel_btn","btn":"key"})", "panel_btn")["ok"] == false);
+  CHECK(ask(R"({"cmd":"panel_btn","btn":"boot","hold":true})", "panel_btn")["ok"] == false);
+  sim::step(1500);
+  CHECK(sim::bleOut.empty() && !responseSent);
+  CHECK(ask(R"({"cmd":"panel_state"})", "panel_state")["data"]["pet"]["appr"] == 0);
+  CHECK(ask(R"({"cmd":"panel_btn","btn":"pwr"})", "panel_btn")["ok"] == true);   // PWR is not a prompt button
+  sim::step(300);
+  CHECK(ask(R"({"cmd":"panel_decide","id":"req_abc","decision":"deny"})", "panel_decide")["ok"] == true);
+  sim::step(300);
+  CHECK(ask(R"({"cmd":"panel_btn","btn":"key"})", "panel_btn")["ok"] == true);   // prompt answered: works again
+}
+
 static void panel_beeps() {
   sim::boot(); heartbeat(PROMPT);                   // prompt arrival chirps (1200, 80)
   JsonDocument r = ask(R"({"cmd":"panel_state","b":0})", "panel_state");
@@ -577,7 +591,7 @@ static const struct { const char* name; void (*fn)(); } SCENARIOS[] = {
   {"battery_busy_dim", battery_busy_dim}, {"battery_screen_off_stays_off", battery_screen_off_stays_off},
   {"battery_curve", battery_curve}, {"battery_glyph_screens", battery_glyph_screens},
   {"panel_escape", panel_escape}, {"panel_state", panel_state}, {"panel_not_connected", panel_not_connected},
-  {"panel_btn", panel_btn}, {"panel_pwr_hold_refused", panel_pwr_hold_refused}, {"panel_set", panel_set}, {"panel_decide", panel_decide},
+  {"panel_btn", panel_btn}, {"panel_pwr_hold_refused", panel_pwr_hold_refused}, {"panel_set", panel_set}, {"panel_decide", panel_decide}, {"panel_btn_prompt_refused", panel_btn_prompt_refused},
   {"panel_beeps", panel_beeps}, {"panel_reset_acks_first", panel_reset_acks_first},
   {"panel_total_wide", panel_total_wide}, {"panel_set_val", panel_set_val}, {"panel_pets_list", panel_pets_list},
   {"panel_mute", panel_mute}, {"panel_backup_restore", panel_backup_restore}, {"panel_restore_rejects", panel_restore_rejects},

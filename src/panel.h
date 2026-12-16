@@ -302,6 +302,7 @@ bool panelCommand(JsonDocument& doc) {
     const char* nm = doc["btn"];
     uint8_t id = !nm ? 0 : !strcmp(nm, "pwr") ? 1 : !strcmp(nm, "key") ? 2 : !strcmp(nm, "boot") ? 3 : 0;
     bool ok = id && !s_pbBtn && !(id == 1 && (doc["hold"] | false));   // PWR hold = hwPowerOff(): never remote
+    if (id >= 2 && tama.promptId[0] && !responseSent) ok = false;      // KEY/BOOT answer a pending prompt: remotely only via panel_decide (checks the id)
     if (ok) { s_pbBtn = id; s_pbPhase = 0; s_pbHold = doc["hold"] | false; }
     panelAck("panel_btn", ok);
     return true;
