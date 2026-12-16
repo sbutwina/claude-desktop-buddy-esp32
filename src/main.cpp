@@ -552,12 +552,22 @@ constexpr uint8_t BAT_DEBOUNCE = 3;
 static void batteryCheck(const HwBattery& hb) {
   static uint8_t worse = 0;
   if (hb.usbPresent || hb.charging) { batWarn = 0; worse = 0; return; }
+#ifdef BATT_FAKE
+  uint8_t prevWarn = batWarn;
+#endif
   if (batWarn == 2 && hb.pct >= 15) batWarn = 1;
   if (batWarn == 1 && hb.pct >= 25) batWarn = 0;
+#ifdef BATT_FAKE
+  if (batWarn != prevWarn)
+    Serial.printf("[%8lu] BATT warn -> %s\n", (unsigned long)millis(), batWarn ? "LOW (eased)" : "cleared");
+#endif
   uint8_t want = hb.pct <= 10 ? 2 : hb.pct <= 20 ? 1 : 0;
   if (want <= batWarn) { worse = 0; return; }
   if (++worse < BAT_DEBOUNCE) return;
   worse = 0; batWarn = want;
+#ifdef BATT_FAKE
+  Serial.printf("[%8lu] BATT warn -> %s\n", (unsigned long)millis(), batWarn == 2 ? "CRITICAL" : "LOW");
+#endif
   beep(1500, 70);                    // one chirp per worsening
   if (busyDimmed) wake();            // a deliberately off screen stays off
   if (batWarn == 2) { statsMarkDirty(); statsSave(); }   // before the PMU cuts power
@@ -578,6 +588,9 @@ static void clockRefreshRtc() {
   _clkLastRead = millis();
   HwBattery hb = hwBattery();
   _onUsb = hb.usbPresent;
+#ifdef BATT_FAKE
+  _onUsb = true;   // faked "on battery" must not also trigger the 30 s auto-off
+#endif
   batteryCheck(hb);
   hwRtcRead(&_clkTm);
 }
