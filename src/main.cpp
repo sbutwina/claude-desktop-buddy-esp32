@@ -201,6 +201,14 @@ static uint32_t _playfulUntil = 0;
   #define BTNLOG(fmt, ...) do {} while (0)
 #endif
 
+// -DTOUCH_DEBUG: one line per touch edge, plus IRQs that carried no point.
+// Edge-driven, so it stays quiet when idle. See README "Debugging".
+#ifdef TOUCH_DEBUG
+  #define TCHLOG(fmt, ...) Serial.printf("[%8lu] TCH " fmt "\n", (unsigned long)millis(), ##__VA_ARGS__)
+#else
+  #define TCHLOG(fmt, ...) do {} while (0)
+#endif
+
 static void sendCmd(const char* json) {
   Serial.println(json);
   size_t n = strlen(json);
@@ -1426,17 +1434,24 @@ void loop() {
   static bool swallowTouch = false;
   if (tp.justPressed) {
     _tpStartX = tp.x; _tpStartY = tp.y; _tpStartMs = millis();
-    if (!napping && (screenOff || busyDimmed)) { swallowTouch = true; wakeForUser(); }
+    TCHLOG("down x=%d y=%d off=%d bdim=%d nap=%d prompt=%d", tp.x, tp.y, screenOff, busyDimmed, napping, inPrompt);
+    if (!napping && (screenOff || busyDimmed)) {
+      swallowTouch = true; wakeForUser();
+      TCHLOG("down -> WAKE, tap will be swallowed");
+    }
   }
 
   if (tp.justReleased && swallowTouch) {
     swallowTouch = false;
+    TCHLOG("up   -> swallowed (wake tap)");
   } else if (tp.justReleased
       && !inPrompt && !menuOpen && !settingsOpen && !resetOpen
       && !napping && !screenOff && !busyDimmed) {
     int dx = (int)tp.x - _tpStartX;
     int dy = (int)tp.y - _tpStartY;
     uint32_t dt = millis() - _tpStartMs;
+    TCHLOG("up   dx=%d dy=%d dt=%lu -> %s", dx, dy, (unsigned long)dt,
+           (abs(dx) < 12 && abs(dy) < 12 && dt < 800) ? "HEART" : "ignored (moved/long)");
     if (abs(dx) < 12 && abs(dy) < 12 && dt < 800) {
       triggerOneShot(P_HEART, 2000);
       _playfulUntil = millis() + PLAYFUL_MS;
