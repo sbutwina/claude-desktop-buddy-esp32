@@ -570,13 +570,90 @@ static void panel_backup_fits() {
   std::string mx = "{\"v\":1,\"stats\":{\"nap\":4294967295,\"appr\":65535,\"deny\":65535,"
       "\"vel\":[65535,65535,65535,65535,65535,65535,65535,65535],\"vidx\":7,\"vcnt\":8,\"lvl\":255,\"tok\":4294967295},"
       "\"cfg\":{\"sound\":false,\"bt\":false,\"led\":false,\"hud\":false,\"clockRot\":2,\"uptime\":false,\"rot\":270,\"vol\":100},"
-      "\"pet\":\"abcdefghijklmnopqrstuvw\",\"own\":\"abcdefghijklmnopqrstuvwxyz01234\",\"species\":17}";
+      "\"pet\":\"abcdefghijklmnopqrstuvw\",\"own\":\"abcdefghijklmnopqrstuvwxyz01234\",\"species\":17,\"cues\":[";
+  for (int i = 0; i < 8; i++) mx += std::string(i ? "," : "") + "[[6000,1000],[6000,1000],[6000,1000]]";   // widest cues
+  mx += "]}";
   CHECK(restore(mx));                                  // arrives through the real _LineBuf<1024>
   std::string bk = dump(bkNow()["data"]);
   CHECK(bk == mx);                                     // device re-emits exactly what it was given
   std::string cmd = restoreCmd(bk);
   printf("  maximal restore command: %zu bytes (line buffer 1023)\n", cmd.size());
-  CHECK(cmd.size() < 600);
+  CHECK(cmd.size() < 1023);
+}
+
+
+// ---- sound cues ---------------------------------------------------------------------
+static JsonArray cuesOf(JsonDocument& st) { return st["data"]["cues"].as<JsonArray>(); }
+static std::string cueCmd(int i, const char* t) { return "{\"cmd\":\"panel_cue\",\"i\":" + std::to_string(i) + ",\"t\":" + t + "}"; }
+static bool cueAck(const std::string& c) { return ask(c.c_str(), "panel_cue")["ok"] == true; }
+
+static void panel_cues() {
+  sim::boot(); sim::step(500);
+  JsonDocument st = stateNow(); JsonArray cu = cuesOf(st);
+  CHECK(cu.size() == 8 && !strcmp(cu[0]["n"] | "", "approve") && dump(cu[0]["t"]) == "[[2400,60]]" && cu[0]["def"] == true);
+  CHECK(dump(cu[5]["t"]) == "[[400,95],[480,35]]" && dump(cu[2]["t"]) == "[[1800,30]]" && dump(cu[7]["t"]) == "[[1500,70]]");
+  JsonDocument d = ask(R"({"cmd":"panel_state","g":0})", "panel_state");
+  CHECK(d["data"]["cues"].isNull());                                    // delta poll: omitted
+  // default sounds unchanged at the call sites: finished = two tones
+  heartbeat(R"({"total":1,"running":1,"waiting":0,"msg":"x"})");
+  sim::beeps.clear();
+  heartbeat(R"({"total":1,"running":0,"waiting":0,"msg":"x"})");
+  CHECK(sim::beeps.size() >= 2 && sim::beeps[0] == 400 && sim::beeps[1] == 480);
+  // set a cue: one blob write, new tones play, persisted across boot
+  int w = writes();
+  CHECK(cueAck(cueCmd(0, "[[1000,20],[2000,30],[3000,40]]")));
+  CHECK(writes() == w + 1);
+  st = stateNow(); cu = cuesOf(st);
+  CHECK(dump(cu[0]["t"]) == "[[1000,20],[2000,30],[3000,40]]" && cu[0]["def"] == false && cu[1]["def"] == true);
+  sim::boot(); sim::step(500);
+  st = stateNow(); CHECK(dump(cuesOf(st)[0]["t"]) == "[[1000,20],[2000,30],[3000,40]]");
+  heartbeat(PROMPT); sim::step(300);
+  sim::beeps.clear();
+  CHECK(ask(R"({"cmd":"panel_decide","id":"req_abc","decision":"once"})", "panel_decide")["ok"] == true);
+  CHECK(sim::beeps.size() == 3 && sim::beeps[0] == 1000 && sim::beeps[1] == 2000 && sim::beeps[2] == 3000);
+  // invalid cues: ack false, nothing written, nothing changed
+  std::vector<std::string> bads = {
+    cueCmd(8, "[[1000,50]]"), cueCmd(-1, "[[1000,50]]"), cueCmd(1, "[]"), cueCmd(1, "[[1000,50],[1000,50],[1000,50],[1000,50]]"),
+    cueCmd(1, "[[99,50]]"), cueCmd(1, "[[6001,50]]"), cueCmd(1, "[[1000,9]]"), cueCmd(1, "[[1000,1001]]"),
+    cueCmd(1, "[[0,50]]"), cueCmd(1, "[[1000]]"), cueCmd(1, "[[1000,50,1]]"), cueCmd(1, "[[\"a\",50]]"),
+    cueCmd(1, "[[-5,50]]"), cueCmd(1, "5"),
+    "{\"cmd\":\"panel_cue\",\"i\":1}", "{\"cmd\":\"panel_cue\",\"i\":\"1\",\"t\":[[1000,50]]}" };
+  auto snap = PrefStore::data(); w = writes();
+  for (auto& b : bads) if (cueAck(b)) { printf("  FAIL accepted: %s\n", b.c_str()); fails++; }
+  CHECK(writes() == w && PrefStore::data() == snap);
+  // reset: back to default, one write
+  CHECK(cueAck("{\"cmd\":\"panel_cue\",\"i\":0,\"reset\":true}") && writes() == w + 1);
+  st = stateNow(); CHECK(dump(cuesOf(st)[0]["t"]) == "[[2400,60]]" && cuesOf(st)[0]["def"] == true);
+  CHECK(!cueAck("{\"cmd\":\"panel_cue\",\"i\":9,\"reset\":true}"));
+  for (int i = 0; i < 8; i++) CHECK(cueAck(cueCmd(i, "[[6000,1000],[6000,1000],[6000,1000]]")));
+  st = stateNow(); CHECK(st["ok"] == true && cuesOf(st).size() == 8 && st["data"]["x"]["a"] == 0);   // widest table still fits the state buffer
+}
+
+static void panel_cues_backup() {
+  sim::boot(); sim::step(500);
+  CHECK(cueAck(cueCmd(2, "[[900,15],[1100,15]]")));
+  JsonDocument bk = bkNow(); std::string saved = dump(bk["data"]);
+  CHECK(bk["data"]["cues"].size() == 8 && dump(bk["data"]["cues"][2]) == "[[900,15],[1100,15]]");
+  CHECK(cueAck("{\"cmd\":\"panel_cue\",\"i\":2,\"reset\":true}"));
+  CHECK(dump(bkNow()["data"]) != saved);
+  CHECK(restore(saved) && dump(bkNow()["data"]) == saved);          // round trip
+  sim::boot(); sim::step(500);
+  JsonDocument st = stateNow(); CHECK(dump(cuesOf(st)[2]["t"]) == "[[900,15],[1100,15]]");   // persisted
+  // old backup without cues: restores, cues untouched
+  JsonDocument old; deserializeJson(old, saved); old.remove("cues");
+  CHECK(restore(dump(old)));
+  st = stateNow(); CHECK(dump(cuesOf(st)[2]["t"]) == "[[900,15],[1100,15]]");
+  // any bad cue rejects the whole restore, nothing written
+  auto snap = PrefStore::data(); int w = writes();
+  for (int bad = 0; bad < 4; bad++) {
+    JsonDocument d; deserializeJson(d, saved);
+    if (bad == 0) d["cues"][7][0][0] = 7000;
+    if (bad == 1) d["cues"].remove(7);
+    if (bad == 2) d["cues"][3] = JsonArray();
+    if (bad == 3) d["cues"] = 5;
+    d["stats"]["appr"] = 1;   // would be visible if anything was written
+    if (restore(dump(d)) || writes() != w || PrefStore::data() != snap) { printf("  FAIL bad cue restore %d\n", bad); fails++; }
+  }
 }
 
 static const struct { const char* name; void (*fn)(); } SCENARIOS[] = {
@@ -595,7 +672,7 @@ static const struct { const char* name; void (*fn)(); } SCENARIOS[] = {
   {"panel_beeps", panel_beeps}, {"panel_reset_acks_first", panel_reset_acks_first},
   {"panel_total_wide", panel_total_wide}, {"panel_set_val", panel_set_val}, {"panel_pets_list", panel_pets_list},
   {"panel_mute", panel_mute}, {"panel_backup_restore", panel_backup_restore}, {"panel_restore_rejects", panel_restore_rejects},
-  {"panel_backup_fits", panel_backup_fits},
+  {"panel_backup_fits", panel_backup_fits}, {"panel_cues", panel_cues}, {"panel_cues_backup", panel_cues_backup},
 };
 
 int main(int argc, char** argv) {

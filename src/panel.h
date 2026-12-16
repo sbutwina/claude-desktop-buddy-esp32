@@ -87,7 +87,7 @@ static void panelBtnApply() {
 }
 
 // ---- c. State JSON -------------------------------------------------------------
-static char   s_state[3072];   // +512: pets list on full state
+static char   s_state[4096];   // +512 pets list, +~700 cues on full state
 static size_t s_sn;
 static bool   s_sovf;
 
@@ -177,6 +177,16 @@ static void panelBuildState(int reqG, bool haveB, uint32_t reqB) {
     sapp("]");
   }
 
+  if (reqG < 0) {   // full state only: the cue table (def = equals the compiled-in default)
+    sapp(",\"cues\":[");
+    for (uint8_t i = 0; i < CUE_N; i++) {
+      sapp("%s{\"n\":\"%s\",\"t\":[", i ? "," : "", CUE_NAMES[i]);
+      for (int k = 0; k < 3 && _cues[i].t[k].f; k++) sapp("%s[%u,%u]", k ? "," : "", _cues[i].t[k].f, _cues[i].t[k].d);
+      sapp("],\"def\":%s}", cueIsDefault(i) ? "true" : "false");
+    }
+    sapp("]");
+  }
+
   uint8_t sel = resetOpen ? resetSel : settingsOpen ? settingsSel : menuSel;
   sapp(",\"ui\":{\"mode\":%u,\"pg\":%u,\"menu\":%d,\"set\":%d,\"rst\":%d,\"sel\":%u,\"off\":%d,\"nap\":%d,\"pk\":%d}",
        displayMode, infoPage, menuOpen, settingsOpen, resetOpen, sel, screenOff, napping, blePasskey() != 0);
@@ -192,10 +202,11 @@ static void panelBuildState(int reqG, bool haveB, uint32_t reqB) {
 }
 
 // ---- e. Backup / restore ------------------------------------------------------
-// Shape (v:1): {"v":1,"stats":{nap,appr,deny,vel[8],vidx,vcnt,lvl,tok},
-//  "cfg":{sound,bt,led,hud,clockRot,uptime,rot(0|180|270),vol},"pet":"..","own":"..","species":n|-1}
+// Shape (v:1, "cues" optional on restore): {"v":1,"stats":{nap,appr,deny,vel[8],vidx,vcnt,lvl,tok},
+//  "cfg":{sound,bt,led,hud,clockRot,uptime,rot(0|180|270),vol},"pet":"..","own":"..","species":n|-1,
+//  "cues":[[[f,d],..]x8]}  (cues optional on restore)
 // Brightness is not persisted on this device, so it is not part of a backup.
-static char   s_bk[640];
+static char   s_bk[1024];
 static size_t s_bn;
 static bool   s_bovf;
 static void bapp(const char* fmt, ...) {
@@ -218,11 +229,29 @@ static void panelBuildBackup() {
        cs.sound ? "true" : "false", cs.bt ? "true" : "false", cs.led ? "true" : "false", cs.hud ? "true" : "false",
        cs.clockRot, cs.showUptime ? "true" : "false", cs.rotation == 0 ? 0 : cs.rotation == 2 ? 180 : 270, cs.volume);
   besc(petName()); bapp("\",\"own\":\""); besc(ownerName());
-  bapp("\",\"species\":%d}", petVal());
+  bapp("\",\"species\":%d,\"cues\":[", petVal());
+  for (int i = 0; i < CUE_N; i++) {
+    bapp("%s[", i ? "," : "");
+    for (int k = 0; k < 3 && _cues[i].t[k].f; k++) bapp("%s[%u,%u]", k ? "," : "", _cues[i].t[k].f, _cues[i].t[k].d);
+    bapp("]");
+  }
+  bapp("]}");
 }
 
 static bool bkU(JsonVariantConst v, uint32_t mx) { return v.is<uint32_t>() && v.as<uint32_t>() <= mx; }
 static bool bkS(JsonVariantConst v, size_t cap) { return v.is<const char*>() && strlen(v.as<const char*>()) < cap; }
+
+// A cue as sent by the page / stored in a backup: [[f,d],...] with 1..3 tones, all in range.
+static bool cueParse(JsonVariantConst v, Cue& out) {
+  if (!v.is<JsonArrayConst>() || v.size() < 1 || v.size() > 3) return false;
+  out = Cue{};
+  for (size_t k = 0; k < v.size(); k++) {
+    JsonVariantConst t = v[k];
+    if (!t.is<JsonArrayConst>() || t.size() != 2 || !bkU(t[0], 65535) || !bkU(t[1], 65535)) return false;
+    out.t[k] = { (uint16_t)t[0].as<uint32_t>(), (uint16_t)t[1].as<uint32_t>() };
+  }
+  return cueValid(out);
+}
 
 // Checks EVERYTHING; the caller writes nothing unless this returns true.
 static bool panelRestoreValid(JsonVariantConst d) {
@@ -236,7 +265,13 @@ static bool panelRestoreValid(JsonVariantConst d) {
       || !c["uptime"].is<bool>() || !bkU(c["clockRot"], 2) || !bkU(c["vol"], 100)) return false;
   if (!c["rot"].is<int>() || (c["rot"].as<int>() != 0 && c["rot"].as<int>() != 180 && c["rot"].as<int>() != 270)) return false;
   if (!bkS(d["pet"], sizeof(_petName)) || !bkS(d["own"], sizeof(_ownerName))) return false;
-  return d["species"].is<int>() && petValid(d["species"].as<int>());
+  if (!d["species"].is<int>() || !petValid(d["species"].as<int>())) return false;
+  if (!d["cues"].isNull()) {   // optional (older backups): present means all 8 must be valid
+    JsonVariantConst cq = d["cues"]; Cue tmp;
+    if (!cq.is<JsonArrayConst>() || cq.size() != CUE_N) return false;
+    for (int i = 0; i < CUE_N; i++) if (!cueParse(cq[i], tmp)) return false;
+  }
+  return true;
 }
 
 static void panelRestoreApply(JsonVariantConst d) {
@@ -253,6 +288,10 @@ static void panelRestoreApply(JsonVariantConst d) {
   hwAudioSetVolume(cs.volume); hwDisplaySetRotation(cs.rotation);
   petNameSet(d["pet"]); ownerSet(d["own"]);
   setPet(d["species"]);   // also persists the species key
+  if (!d["cues"].isNull()) {
+    for (int i = 0; i < CUE_N; i++) cueParse(d["cues"][i], _cues[i]);   // already validated
+    cuesSave();
+  }
 }
 
 // ---- c. Commands ----------------------------------------------------------------
@@ -295,6 +334,17 @@ bool panelCommand(JsonDocument& doc) {
     bool ok = panelRestoreValid(doc["data"]);
     if (ok) panelRestoreApply(doc["data"]);
     panelAck("panel_restore", ok);
+    return true;
+  }
+
+  if (!strcmp(cmd, "panel_cue")) {
+    int i = doc["i"].is<int>() ? doc["i"].as<int>() : -1;
+    bool ok = i >= 0 && i < CUE_N;
+    Cue c;
+    if (ok && (doc["reset"] | false)) c = CUE_DEF[i];
+    else if (ok) ok = cueParse(doc["t"], c);
+    if (ok) { _cues[i] = c; cuesSave(); }
+    panelAck("panel_cue", ok);
     return true;
   }
 

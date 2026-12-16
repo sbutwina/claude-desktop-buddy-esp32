@@ -171,6 +171,7 @@ trust boundary.
 | `panel_set` | `idx` 0..9 (settings row), optional `val` | without `val`: same as selecting that settings row (cycles). With `val`: sets the row to that value (table below), with the row's usual side effects and one flash write, none if unchanged; `ok:false` (nothing written) for the reset/back rows, out of range, or a wrong-typed `val` | `{"ack":"panel_set","ok":<bool>}` |
 | `panel_backup` | none | all persisted stats + settings + names + species | `{"ack":"panel_backup","ok":true,"data":{...}}` |
 | `panel_restore` | `data`: a backup object | validates every field first; any failure = `ok:false` and nothing written. Otherwise writes stats/settings/names/species, applies volume/rotation/species live | `{"ack":"panel_restore","ok":<bool>}` |
+| `panel_cue` | `i` 0..7, and either `t`: `[[freqHz,durMs],...]` (1..3 tones) or `reset`:true | sets cue `i` (or restores its compiled-in default) and saves the whole cue table as one NVS blob write; `ok:false` (nothing written) for a bad `i`, 0 or >3 tones, or a tone outside 100..6000 Hz / 10..1000 ms | `{"ack":"panel_cue","ok":<bool>}` |
 | `panel_decide` | `id`, `decision`: `"once"`\|`"deny"` | answers the pending prompt only if `id` equals the current prompt id and it is unanswered | `{"ack":"panel_decide","ok":<bool>}` |
 | `panel_reset` | `item`: `"char"`\|`"factory"` | delete character / factory reset, then restart (no on-device confirm; the page confirms) | `{"ack":"panel_reset","ok":<bool>}` sent before the restart |
 
@@ -185,6 +186,15 @@ trust boundary.
 | 7 | pet | species index `0..pets.length-1`, or `-1` = installed GIF (only if one is installed) |
 | 9 | rotation | 0, 180, 270 (degrees) |
 
+Sound cues: the eight cues are `approve`, `deny`, `menu / nav`, `needs attention`,
+`busy started`, `session finished`, `celebrate`, `low battery` (index 0..7 in that order).
+Each plays its tones back to back through the normal beep path (sound/nap gating, mute and
+`b.q` all apply). Limits come from the 16 kHz codec: 8 kHz would be a silent sine, so
+frequency tops out at 6000 Hz. Other beeps (volume feedback, reset, select, long-press,
+power-off, pet tap, passkey, un-mute) are fixed. A full `panel_state` (request without `g`)
+adds `"cues":[{"n":"approve","t":[[2400,60]],"def":true},...]` in that order; `def` is true when
+the cue equals its default. Delta polls omit it.
+
 `mute:true` on `panel_state` silences the device speaker for 5 s from that
 request (the page repeats it each poll; it lapses on its own). Beeps are still
 queued in `b.q` for the browser; `mute:false` cancels at once. `b.mute` reports
@@ -192,12 +202,15 @@ the current state.
 
 `panel_backup` `data` (`v` = 1; `rot` in degrees; `species` = index or -1 for GIF;
 brightness and `lastSessionSeconds` are not included). The full restore command
-is under 400 bytes in the worst case, well inside the 1023-byte USB line buffer:
+is under 1000 bytes in the worst case (all eight cues at three maximal tones), inside the
+1023-byte USB line buffer. `cues` is optional on restore (older backups): absent leaves the
+cues untouched; present must be 8 valid cues or the whole restore is rejected:
 
 ```json
 {"v":1,"stats":{"nap":999,"appr":42,"deny":7,"vel":[11,0,0,0,0,0,0,88],"vidx":3,"vcnt":8,"lvl":2,"tok":123456},
  "cfg":{"sound":false,"bt":true,"led":true,"hud":true,"clockRot":1,"uptime":true,"rot":270,"vol":20},
- "pet":"Zed","own":"Ann","species":5}
+ "pet":"Zed","own":"Ann","species":5,
+ "cues":[[[2400,60]],[[600,60]],[[1800,30]],[[1200,80]],[[1000,40]],[[400,95],[480,35]],[[2000,100]],[[1500,70]]]}
 ```
 
 Restore limits: `appr`/`deny`/`vel[i]` 0..65535, `vidx` 0..7, `vcnt` 0..8, `lvl` 0..255,

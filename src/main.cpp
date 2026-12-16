@@ -183,6 +183,10 @@ static void beep(uint16_t freq, uint16_t dur) {
   if (settings().sound && !napping) { if (!panelMuted()) hwBeep(freq, dur); panelNoteBeep(freq, dur); }
 }
 
+static void playCue(CueId id) {
+  for (const Tone& t : _cues[id].t) if (t.f) beep(t.f, t.d);
+}
+
 // Press-start snapshot, read on justReleased to classify a stationary tap
 // (small Δx/Δy, short Δt) vs. a drag — touch only reacts to the former.
 static int16_t  _tpStartX = 0, _tpStartY = 0;
@@ -608,7 +612,7 @@ static void batteryCheck(const HwBattery& hb) {
   if (want <= batWarn) { worse = 0; return; }
   if (++worse < BAT_DEBOUNCE) return;
   worse = 0; batWarn = want;
-  beep(1500, 70);                    // one chirp per worsening
+  playCue(CUE_BATTERY);                    // one chirp per worsening
   if (busyDimmed) wake();            // a deliberately off screen stays off
   if (batWarn == 2) { statsMarkDirty(); statsSave(); }   // before the PMU cuts power
 }
@@ -1152,12 +1156,12 @@ static uint32_t respondPrompt(bool approve) {
   responseSent = true;
   if (!approve) {
     statsOnDenial();
-    beep(600, 60);
+    playCue(CUE_DENY);
     return 0;
   }
   uint32_t tookS = (millis() - promptArrivedMs) / 1000;
   statsOnApproval(tookS);
-  beep(2400, 60);
+  playCue(CUE_APPROVE);
   if (tookS < 5) triggerOneShot(P_HEART, 2000);
   return tookS;
 }
@@ -1171,6 +1175,7 @@ void setup() {
   lastInteractMs = millis();
   statsLoad();
   settingsLoad();
+  cuesLoad();
   hwDisplaySetRotation(settings().rotation);
   hwAudioSetVolume(settings().volume);
   petNameLoad();
@@ -1258,8 +1263,7 @@ void loop() {
   {
     static uint8_t prevSessionsRunning = 0;
     if (tama.sessionsRunning < prevSessionsRunning) {
-      beep(400, 95);
-      beep(480, 35);
+      playCue(CUE_FINISHED);
       if (busyDimmed) wake();
     }
     prevSessionsRunning = tama.sessionsRunning;
@@ -1276,8 +1280,8 @@ void loop() {
   {
     static PersonaState prevBaseState = P_SLEEP;
     if (baseState != prevBaseState) {
-      if (baseState == P_BUSY)           beep(1000, 40);
-      else if (baseState == P_CELEBRATE) beep(2000, 100);
+      if (baseState == P_BUSY)           playCue(CUE_BUSY);
+      else if (baseState == P_CELEBRATE) playCue(CUE_CELEBRATE);
       if ((baseState == P_ATTENTION || baseState == P_CELEBRATE) && busyDimmed) wake();
       prevBaseState = baseState;
     }
@@ -1312,7 +1316,7 @@ void loop() {
     if (tama.promptId[0]) {
       promptArrivedMs = millis();
       wake();
-      beep(1200, 80);   // alert chirp
+      playCue(CUE_ATTENTION);
       // Jump to the approval screen no matter what was open — drawApproval
       // only runs from drawHUD which only runs in DISP_NORMAL.
       displayMode = DISP_NORMAL;
@@ -1358,16 +1362,16 @@ void loop() {
     if (!pwrLong) {
       bool up = pwrIsCursorUp();
       if (resetOpen) {
-        beep(1800, 30);
+        playCue(CUE_NAV);
         resetSel = (resetSel + (up ? RESET_N - 1 : 1)) % RESET_N;
         resetConfirmIdx = 0xFF;
         BTNLOG("PWR  tap held=%lu -> reset cursor %s (%u)", (unsigned long)held, up ? "up" : "down", resetSel);
       } else if (settingsOpen) {
-        beep(1800, 30);
+        playCue(CUE_NAV);
         settingsSel = (settingsSel + (up ? SETTINGS_N - 1 : 1)) % SETTINGS_N;
         BTNLOG("PWR  tap held=%lu -> settings cursor %s (%u)", (unsigned long)held, up ? "up" : "down", settingsSel);
       } else if (menuOpen) {
-        beep(1800, 30);
+        playCue(CUE_NAV);
         menuSel = (menuSel + (up ? MENU_N - 1 : 1)) % MENU_N;
         BTNLOG("PWR  tap held=%lu -> menu cursor %s (%u)", (unsigned long)held, up ? "up" : "down", menuSel);
       } else if (inPrompt) {
@@ -1410,22 +1414,22 @@ void loop() {
         BTNLOG("KEY  tap held=%lu -> APPROVE (%lus)", (unsigned long)held, (unsigned long)tookS);
       } else if (resetOpen) {
         bool up = !pwrIsCursorUp();
-        beep(1800, 30);
+        playCue(CUE_NAV);
         resetSel = (resetSel + (up ? RESET_N - 1 : 1)) % RESET_N;
         resetConfirmIdx = 0xFF;
         BTNLOG("KEY  tap held=%lu -> reset cursor %s (%u)", (unsigned long)held, up ? "up" : "down", resetSel);
       } else if (settingsOpen) {
         bool up = !pwrIsCursorUp();
-        beep(1800, 30);
+        playCue(CUE_NAV);
         settingsSel = (settingsSel + (up ? SETTINGS_N - 1 : 1)) % SETTINGS_N;
         BTNLOG("KEY  tap held=%lu -> settings cursor %s (%u)", (unsigned long)held, up ? "up" : "down", settingsSel);
       } else if (menuOpen) {
         bool up = !pwrIsCursorUp();
-        beep(1800, 30);
+        playCue(CUE_NAV);
         menuSel = (menuSel + (up ? MENU_N - 1 : 1)) % MENU_N;
         BTNLOG("KEY  tap held=%lu -> menu cursor %s (%u)", (unsigned long)held, up ? "up" : "down", menuSel);
       } else {
-        beep(1800, 30);
+        playCue(CUE_NAV);
         displayMode = (displayMode == DISP_PET) ? DISP_NORMAL : DISP_PET;
         applyDisplayMode();
         BTNLOG("KEY  tap held=%lu -> mode %s", (unsigned long)held,

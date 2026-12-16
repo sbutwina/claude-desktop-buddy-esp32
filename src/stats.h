@@ -228,6 +228,49 @@ inline void settingsSave() {
   _prefs.end();
 }
 
+// --- Sound cues -----------------------------------------------------------
+// Eight user-editable cues, 1..3 tones each (f == 0 = unused slot), persisted as
+// ONE NVS blob ("cues"). Limits: audio runs at 16 kHz, so 8 kHz would be a
+// silent sine (sin(n*pi) = 0); 6 kHz keeps >2 samples/cycle. 10 ms is about the
+// 4 ms fade in+out, 1000 ms keeps a cue from blocking the 8-deep beep queue.
+enum CueId : uint8_t { CUE_APPROVE, CUE_DENY, CUE_NAV, CUE_ATTENTION, CUE_BUSY, CUE_FINISHED, CUE_CELEBRATE, CUE_BATTERY, CUE_N };
+struct Tone { uint16_t f, d; };
+struct Cue { Tone t[3]; };
+static const char* const CUE_NAMES[CUE_N] = { "approve", "deny", "menu / nav", "needs attention", "busy started",
+                                              "session finished", "celebrate", "low battery" };
+static const Cue CUE_DEF[CUE_N] = {
+  {{{2400, 60}, {0, 0}, {0, 0}}}, {{{600, 60}, {0, 0}, {0, 0}}}, {{{1800, 30}, {0, 0}, {0, 0}}},
+  {{{1200, 80}, {0, 0}, {0, 0}}}, {{{1000, 40}, {0, 0}, {0, 0}}}, {{{400, 95}, {480, 35}, {0, 0}}},
+  {{{2000, 100}, {0, 0}, {0, 0}}}, {{{1500, 70}, {0, 0}, {0, 0}}},
+};
+static Cue _cues[CUE_N];
+
+// Valid = tones packed from slot 0, each 100..6000 Hz / 10..1000 ms, unused slots all zero, at least one tone.
+inline bool cueValid(const Cue& c) {
+  int n = 0;
+  for (; n < 3 && c.t[n].f; n++)
+    if (c.t[n].f < 100 || c.t[n].f > 6000 || c.t[n].d < 10 || c.t[n].d > 1000) return false;
+  for (int i = n; i < 3; i++) if (c.t[i].f || c.t[i].d) return false;
+  return n > 0;
+}
+inline bool cueIsDefault(uint8_t i) { return !memcmp(&_cues[i], &CUE_DEF[i], sizeof(Cue)); }
+
+inline void cuesLoad() {
+  memcpy(_cues, CUE_DEF, sizeof(_cues));
+  _prefs.begin("buddy", true);
+  Cue tmp[CUE_N];
+  bool ok = _prefs.getBytes("cues", tmp, sizeof(tmp)) == sizeof(tmp);
+  _prefs.end();
+  for (int i = 0; ok && i < CUE_N; i++) ok = cueValid(tmp[i]);
+  if (ok) memcpy(_cues, tmp, sizeof(_cues));
+}
+
+inline void cuesSave() {
+  _prefs.begin("buddy", false);
+  _prefs.putBytes("cues", _cues, sizeof(_cues));
+  _prefs.end();
+}
+
 static char _petName[24] = "Buddy";
 static char _ownerName[32] = "";
 
