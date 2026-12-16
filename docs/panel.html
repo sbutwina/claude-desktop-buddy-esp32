@@ -105,6 +105,7 @@
     if (v >= 1000) return Math.floor(v / 1000) + '.' + Math.floor((v % 1000) / 100) + 'K';
     return String(v);
   }
+  function kib(b) { return Math.floor(b / 1024) + 'K'; }   // matches INFO page 3
   function pips(n, total, on, off) { var s = ''; for (var i = 0; i < total; i++) s += i < n ? on : off; return s; }
 
   // ---- serial ----
@@ -269,7 +270,7 @@
     $('spark').innerHTML = '<svg width="100" height="32" viewBox="0 0 100 32"><polyline fill="none" stroke="#ff6b35" stroke-width="2" points="' + pts + '"/></svg>';  // numbers only
 
     kv($('dev'), [['battery', v.pct + '% ' + v.mV + ' mV ' + v.mA + ' mA' + (v.chg ? ' charging' : '') + (v.usb ? ' USB' : '')],
-      ['heap', tok(v.heap) + ' (min ' + tok(v.hmin) + '), PSRAM ' + tok(v.psram)], ['uptime', hms(v.up)],
+      ['heap', kib(v.heap) + ' (min ' + kib(v.hmin) + '), PSRAM ' + kib(v.psram)], ['uptime', hms(v.up)],
       ['brightness', v.br + '/4'], ['temperature', v.tC + '°C'], ['BT', v.bt + ' ' + v.mac + ' (' + v.ble + ')']]);
 
     CFG.forEach(function (k, i) { var bt = $('cfg').children[i]; if (bt) bt.firstChild.textContent = k + ': ' + cfgText(k, d.cfg[k]); });
